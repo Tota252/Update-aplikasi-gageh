@@ -1,7 +1,7 @@
 {
-  "version": "1.0.21",
+  "version": "1.0.22",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
-  "title": "Ikon Baru Motor, Mobil & Pengiriman",
-  "message": "Tampilan ikon dan label layanan Motor, Mobil, dan Pengiriman di beranda penumpang kini lebih jelas dan segar."
+  "title": "Hemat Kuota & Optimasi Sinkronisasi Lokasi",
+  "message": "Sinkronisasi lokasi GPS kini lebih hemat kuota server tanpa mengurangi kecepatan terima orderan, chat, dan panggilan."
 }

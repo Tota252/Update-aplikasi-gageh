@@ -1854,6 +1854,7 @@
         let currentWatchedCallTrxId = null;
         let lastBridgeSyncSig = '';
         let lastTelemetrySyncMs = 0;
+        let lastTelemetrySentState = { lat: null, lng: null, statusSig: '' };
         const OFFER_TIMEOUT_SECONDS = 20;
         let incomingOfferTimer = null, activeOfferTrxId = null, paxOfferWatchdogTimer = null;
         let audioCtx = null, ringInterval = null;
@@ -4746,9 +4747,6 @@
             if (!db || !appState.role || !appState.userData || !appState.userData.id) return;
             if (isAccountCurrentlySuspended || isAccountSuspendedData(appState.userData)) return;
             const nowMs = Date.now();
-            const minSyncIntervalMs = (appState.role === 'driver' && appState.userData.isOnline) ? 7000 : 15000;
-            if (!forceSync && (nowMs - lastTelemetrySyncMs) < minSyncIntervalMs) return;
-            lastTelemetrySyncMs = nowMs;
             const lat = Number(appState.location.lat);
             const lng = Number(appState.location.lng);
             const acc = Number(appState.location.accuracy);
@@ -4758,6 +4756,27 @@
             const driverHasOngoingTx = appState.role === 'driver'
                 ? !!(appState.activeOrderId && (!appState.activeOrderData || ['accepted', 'arrived'].includes(appState.activeOrderData.status)))
                 : false;
+            const statusSig = `${appState.role}:${appState.userData.id}:${appState.role === 'driver' ? !!appState.userData.isOnline : true}:${driverHasOngoingTx}:${serverCode}`;
+            const statusChanged = statusSig !== lastTelemetrySentState.statusSig;
+            const hasValidCoords = Number.isFinite(lat) && Number.isFinite(lng);
+            const hasPrevCoords = Number.isFinite(lastTelemetrySentState.lat) && Number.isFinite(lastTelemetrySentState.lng);
+            const movedMeters = (hasValidCoords && hasPrevCoords)
+                ? Math.hypot((lat - lastTelemetrySentState.lat) * 111320, (lng - lastTelemetrySentState.lng) * 111320 * Math.cos(lat * Math.PI / 180))
+                : 999999;
+            const elapsedMs = nowMs - lastTelemetrySyncMs;
+            if (!forceSync && !statusChanged) {
+                if (appState.role === 'driver' && appState.userData.isOnline) {
+                    if (driverHasOngoingTx) {
+                        if (!((movedMeters >= 20 && elapsedMs >= 15000) || elapsedMs >= 45000)) return;
+                    } else {
+                        if (!((movedMeters >= 35 && elapsedMs >= 30000) || elapsedMs >= 90000)) return;
+                    }
+                } else {
+                    if (!((movedMeters >= 50 && elapsedMs >= 45000) || elapsedMs >= 120000)) return;
+                }
+            }
+            lastTelemetrySyncMs = nowMs;
+            lastTelemetrySentState = { lat: hasValidCoords ? lat : null, lng: hasValidCoords ? lng : null, statusSig };
             const telemetryPayload = {
                 accountId: appState.userData.id,
                 accountName: appState.userData.name || '-',
@@ -4961,16 +4980,27 @@
         };
 
         let lastActiveOrderLocSyncMs = 0;
+        let lastActiveOrderCoordState = { orderId: '', lat: null, lng: null };
 
         async function syncActiveOrderRealtimeCoords(lat, lng, force = false) {
             if (!db || !appState.activeOrderId || !appState.activeOrderData) return;
             if (!['accepted', 'arrived'].includes(appState.activeOrderData.status)) return;
             const now = Date.now();
-            if (!force && (now - lastActiveOrderLocSyncMs) < 3000) return;
-            lastActiveOrderLocSyncMs = now;
             const safeLat = Number(lat);
             const safeLng = Number(lng);
             if (isNaN(safeLat) || isNaN(safeLng)) return;
+            const elapsedMs = now - lastActiveOrderLocSyncMs;
+            const sameOrder = lastActiveOrderCoordState.orderId === appState.activeOrderId;
+            const hasPrev = sameOrder && Number.isFinite(lastActiveOrderCoordState.lat) && Number.isFinite(lastActiveOrderCoordState.lng);
+            const movedMeters = hasPrev
+                ? Math.hypot((safeLat - lastActiveOrderCoordState.lat) * 111320, (safeLng - lastActiveOrderCoordState.lng) * 111320 * Math.cos(safeLat * Math.PI / 180))
+                : 999999;
+            if (!force && sameOrder) {
+                if (elapsedMs < 5000) return;
+                if (movedMeters < 12 && elapsedMs < 20000) return;
+            }
+            lastActiveOrderLocSyncMs = now;
+            lastActiveOrderCoordState = { orderId: appState.activeOrderId, lat: safeLat, lng: safeLng };
             try {
                 await ensureFirebaseAuth();
                 if (appState.role === 'driver') {
