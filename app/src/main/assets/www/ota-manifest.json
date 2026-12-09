@@ -1,7 +1,7 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.21",
   "minNativeVersionCode": 1,
-  "htmlUrl": "https://raw.githubusercontent.com/Tota252/Gageh-Surian-Beta/main/app/src/main/assets/www/index.html",
-  "title": "Saran Tujuan: Ketikan Manual di Paling Atas",
-  "message": "Teks yang diketik oleh penumpang kini otomatis tampil di urutan teratas daftar saran tujuan agar dapat langsung dipilih, diikuti oleh saran dari peta di bawahnya."
+  "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
+  "title": "Ikon Baru Motor, Mobil & Pengiriman",
+  "message": "Tampilan ikon dan label layanan Motor, Mobil, dan Pengiriman di beranda penumpang kini lebih jelas dan segar."
 }
