@@ -5232,26 +5232,51 @@
 
                     const chatDrawerHidden = document.getElementById('modal-chat-drawer')?.classList.contains('hidden') !== false;
                     const appInBackground = document.visibilityState !== 'visible';
+                    const previewText = m.imageData ? '📷 Mengirim foto baru' : (m.text || 'Pesan baru masuk');
+                    const isVoiceCallVisible = document.getElementById('modal-voice-call')?.classList.contains('hidden') === false;
                     if (chatDrawerHidden) {
                         unreadActiveChatCount++;
                         updateChatUnreadBadgeUI();
                     }
                     if (chatDrawerHidden || appInBackground) {
-                        const previewText = m.imageData ? '📷 Mengirim foto baru' : (m.text || 'Pesan baru masuk');
                         sendAndroidSystemNotification(
                             `Pesan dari ${m.senderName || 'Partner'}`,
                             previewText,
                             chatKey,
-                            false,
+                            appState.role === 'passenger',
                             { trxId, senderId: m.senderId || '', senderName: m.senderName || '' }
                         );
-                        triggerFeedback('chat');
+                    }
+                    if (appState.role === 'passenger') {
+                        startContinuousRing();
+                        if (chatDrawerHidden && !isVoiceCallVisible) {
+                            showDialog(
+                                `Pesan Baru dari ${m.senderName || 'Driver'}`,
+                                previewText,
+                                'confirm',
+                                () => {
+                                    stopRingtoneIfNotInCall();
+                                    openActiveOrderDetail();
+                                    openChatDrawer();
+                                },
+                                'Buka Chat'
+                            );
+                        }
                     } else {
                         triggerFeedback('chat');
                     }
                 });
                 isInitialChatLoad = false;
             }, (err) => console.error("Global Chat Listener Error:", err));
+        }
+
+        function stopRingtoneIfNotInCall() {
+            const incOpen = !document.getElementById('modal-incoming-order')?.classList.contains('hidden');
+            const callBtnVisible = !document.getElementById('modal-voice-call')?.classList.contains('hidden') &&
+                !document.getElementById('btn-answer-call')?.classList.contains('hidden');
+            if (!incOpen && !callBtnVisible && typeof stopContinuousRing === 'function') {
+                stopContinuousRing();
+            }
         }
 
         window.loginPassenger = async (btnEl = null) => {
@@ -5807,36 +5832,44 @@
         }
 
         async function advanceOrderToNextDriver(order, opts = {}) {
-            if (!order || !order.trxId || order.status !== 'searching') return;
-            const lockKey = getOrderOfferIdentityKey(order);
+            if (!order || !order.trxId) return;
+            if (!opts.forceRestartLoop && order.status !== 'searching') return;
+            const lockKey = `${getOrderOfferIdentityKey(order)}${opts.forceRestartLoop ? '_rescue' : ''}`;
             if (advancingOfferInFlight.has(lockKey)) return;
             advancingOfferInFlight.add(lockKey);
             try {
                 const liveOrder = await fetchOrderSnapshotSafe(order.trxId);
-                if (!liveOrder || liveOrder.status !== 'searching') return;
-                if (Number(liveOrder.offerRound || 0) !== Number(order.offerRound || 0)) return;
-                if (Number(liveOrder.currentDriverIndex || 0) !== Number(order.currentDriverIndex || 0)) return;
-                if (order.targetDriverId && liveOrder.targetDriverId && liveOrder.targetDriverId !== order.targetDriverId) return;
+                if (!liveOrder) return;
+                const isContinuousLoop = Boolean(liveOrder.continuousRandomLoop || liveOrder.reactivatedByAdminAt);
+                const isRescueNoDrv = Boolean(opts.forceRestartLoop && liveOrder.status === 'no_driver' && isContinuousLoop && !liveOrder.cancelledBy);
+                if (liveOrder.status !== 'searching' && !isRescueNoDrv) return;
+                if (!isRescueNoDrv) {
+                    if (Number(liveOrder.offerRound || 0) !== Number(order.offerRound || 0)) return;
+                    if (Number(liveOrder.currentDriverIndex || 0) !== Number(order.currentDriverIndex || 0)) return;
+                    if (order.targetDriverId && liveOrder.targetDriverId && liveOrder.targetDriverId !== order.targetDriverId) return;
 
-                if (!opts.explicitDriverReject) {
-                    const observedAt = Number(opts.observedAt) || 0;
-                    const localElapsed = observedAt > 0 ? (Date.now() - observedAt) : 0;
-                    const serverElapsed = liveOrder.offerSentAt ? (Date.now() - Number(liveOrder.offerSentAt)) : 0;
-                    const minHoldMs = (OFFER_TIMEOUT_SECONDS - 2) * 1000;
-                    if (observedAt > 0 && localElapsed < minHoldMs) return;
-                    if (observedAt === 0 && serverElapsed < minHoldMs) return;
+                    if (!opts.explicitDriverReject) {
+                        const observedAt = Number(opts.observedAt) || 0;
+                        const localElapsed = observedAt > 0 ? (Date.now() - observedAt) : 0;
+                        const serverElapsed = liveOrder.offerSentAt ? (Date.now() - Number(liveOrder.offerSentAt)) : 0;
+                        const minHoldMs = (OFFER_TIMEOUT_SECONDS - 2) * 1000;
+                        if (observedAt > 0 && localElapsed < minHoldMs) return;
+                        if (observedAt === 0 && serverElapsed < minHoldMs) return;
+                    }
                 }
 
                 const candidates = Array.isArray(liveOrder.candidateDrivers) ? liveOrder.candidateDrivers : [];
                 let nextIdx = (liveOrder.currentDriverIndex || 0) + 1;
                 let chosenDriverId = null;
-                while (nextIdx < candidates.length) {
-                    const candId = candidates[nextIdx];
-                    if (candId && await isDriverEligibleAndFreeForOffer(candId, liveOrder.trxId)) {
-                        chosenDriverId = candId;
-                        break;
+                if (!isRescueNoDrv) {
+                    while (nextIdx < candidates.length) {
+                        const candId = candidates[nextIdx];
+                        if (candId && await isDriverEligibleAndFreeForOffer(candId, liveOrder.trxId)) {
+                            chosenDriverId = candId;
+                            break;
+                        }
+                        nextIdx++;
                     }
-                    nextIdx++;
                 }
                 if (chosenDriverId) {
                     await writeOrderDocFast(liveOrder.trxId, { currentDriverIndex: nextIdx, targetDriverId: chosenDriverId, offerSentAt: Date.now() }, true, 4500);
@@ -5850,6 +5883,62 @@
                             'order_incoming',
                             liveOrder.trxId
                         );
+                    }
+                } else if (isContinuousLoop) {
+                    const freshCtx = await fetchOrderSearchContext(4500).catch(() => null);
+                    const vehicleNeeded = String(liveOrder.vehicleNeeded || (liveOrder.serviceType === 'Delivery' ? 'Bike' : liveOrder.serviceType) || 'Bike');
+                    const paxServer = String(liveOrder.server || DEFAULT_ACCOUNT_SERVER).trim();
+                    const paxLat = Number(liveOrder.paxLat) || -1.1167;
+                    const paxLng = Number(liveOrder.paxLng) || 100.7833;
+                    const pool = freshCtx
+                        ? findAvailableDriversFromContext(freshCtx.drivers, freshCtx.activeOrders, paxLat, paxLng, vehicleNeeded, paxServer)
+                        : [];
+                    for (let si = pool.length - 1; si > 0; si--) {
+                        const sj = Math.floor(Math.random() * (si + 1));
+                        [pool[si], pool[sj]] = [pool[sj], pool[si]];
+                    }
+                    const nextCandidateIds = pool.map(d => d.id);
+                    const nextTokens = {};
+                    const nextDistances = {};
+                    pool.forEach(d => {
+                        if (d && d.id) {
+                            if (d.fcmToken) nextTokens[d.id] = String(d.fcmToken).trim();
+                            if (d.hasValidCoords && d.distance < 9999) nextDistances[d.id] = Number(d.distance.toFixed(2));
+                        }
+                    });
+                    const nextRound = (Number(liveOrder.offerRound) || 1) + 1;
+                    if (nextCandidateIds.length > 0) {
+                        await writeOrderDocFast(liveOrder.trxId, {
+                            status: 'searching',
+                            candidateDrivers: nextCandidateIds,
+                            candidateDriverTokens: nextTokens,
+                            candidateDriverDistances: nextDistances,
+                            currentDriverIndex: 0,
+                            targetDriverId: nextCandidateIds[0],
+                            offerSentAt: Date.now(),
+                            offerRound: nextRound,
+                            rejectedDrivers: [],
+                            cancelledBy: null,
+                            cancelledAt: null
+                        }, true, 4500);
+                        const firstTok = nextTokens[nextCandidateIds[0]]
+                            || await resolvePartnerFcmToken({ ...liveOrder, targetDriverId: nextCandidateIds[0], driverId: null }, 'driver');
+                        if (firstTok) {
+                            sendNativeFcmPush(
+                                firstTok,
+                                `Order Baru ${String(liveOrder.serviceType || '').toUpperCase()} • Rp ${formatRupiah(liveOrder.fare || 0)}`,
+                                `Penumpang: ${liveOrder.paxName || 'Penumpang'} • Jemput: ${liveOrder.pickup || ''} → ${liveOrder.destination || ''}`,
+                                'order_incoming',
+                                liveOrder.trxId
+                            );
+                        }
+                    } else {
+                        await writeOrderDocFast(liveOrder.trxId, {
+                            status: 'searching',
+                            targetDriverId: null,
+                            offerSentAt: Date.now(),
+                            offerRound: nextRound
+                        }, true, 4500);
                     }
                 } else {
                     await writeOrderDocFast(liveOrder.trxId, { status: 'no_driver', targetDriverId: null }, true, 4500);
@@ -5899,8 +5988,16 @@
                 const distLabel = (typeof curDist === 'number' && curDist < 9999)
                     ? ` (~${curDist < 1 ? Math.round(curDist * 1000) + ' m' : curDist.toFixed(2) + ' km'})`
                     : '';
+                const isRandomLoop = Boolean(order.continuousRandomLoop || order.reactivatedByAdminAt);
+                const roundNum = Number(order.offerRound) || 1;
                 const detailEl = document.getElementById('pax-search-detail');
-                if (detailEl) detailEl.innerText = `Menawarkan ke driver terdekat #${idx} dari ${total}${distLabel} (${remaining} detik)...`;
+                if (detailEl) {
+                    detailEl.innerText = isRandomLoop
+                        ? (curId
+                            ? `Mencari driver acak (Putaran #${roundNum} · #${idx} dari ${total})${distLabel} (${remaining} detik)...`
+                            : `Menunggu driver online berikutnya (Putaran #${roundNum}) (${remaining} detik)...`)
+                        : `Menawarkan ke driver terdekat #${idx} dari ${total}${distLabel} (${remaining} detik)...`;
+                }
                 const localObservedMs = Date.now() - firstSeen;
                 if (elapsedSec >= (OFFER_TIMEOUT_SECONDS + PAX_WATCHDOG_GRACE_SECONDS) &&
                     localObservedMs >= (OFFER_TIMEOUT_SECONDS + 2) * 1000) {
@@ -6014,18 +6111,20 @@
                             ? `Driver ${order.driverName} (${order.driverPlat}) sedang menuju titik jemput Anda.`
                             : `Driver ${order.driverName} (${order.driverPlat}) sudah tiba di titik penjemputan!`;
                         if (!alreadyNotified) {
-                            if (order.status === 'arrived') {
-                                startContinuousRing();
-                            } else {
-                                triggerFeedback('notify');
-                            }
+                            startContinuousRing();
                             sendAndroidSystemNotification(notifTitle, notifMsg, statusKey, true, order);
                         }
-                        showDialog(order.status === 'arrived' ? 'Driver Sudah Sampai!' : 'Update Status Pesanan', notifMsg);
+                        showDialog(order.status === 'arrived' ? 'Driver Sudah Sampai!' : 'Driver Ditemukan!', notifMsg);
                     }
                     if (!document.getElementById('modal-active-detail').classList.contains('hidden')) renderActiveDetailModal(order);
                 } else if (['cancelled', 'no_driver', 'completed'].includes(order.status)) {
+                    if (order.status === 'no_driver' && (order.continuousRandomLoop || order.reactivatedByAdminAt) && !order.cancelledBy) {
+                        document.getElementById('pax-searching-box')?.classList.remove('hidden');
+                        advanceOrderToNextDriver({ ...order, status: 'searching' }, { forceRestartLoop: true }).catch(() => {});
+                        return;
+                    }
                     stopPassengerOfferWatchdog();
+                    if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
                     if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
                     if (unsubCalls) { unsubCalls(); unsubCalls = null; }
                     stopPartnerLiveLocationListener();
@@ -8538,6 +8637,7 @@
 
         window.openChatDrawer = () => {
             if (!appState.activeOrderData) return;
+            if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
             const chatModal = document.getElementById('modal-chat-drawer');
             if (!chatModal) return;
             syncChatDrawerPartnerHeader(appState.activeOrderData);
@@ -8559,6 +8659,7 @@
         };
 
         window.closeChatDrawerAnimated = () => {
+            if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
             const chatModal = document.getElementById('modal-chat-drawer');
             if (!chatModal || chatModal.classList.contains('hidden')) return;
             chatModal.classList.remove('drawer-dragging');
@@ -8686,6 +8787,12 @@
 
             bindDragToClose('active-detail-drag-area', 'modal-active-detail', window.closeActiveOrderDetailAnimated);
             bindDragToClose('chat-drawer-drag-area', 'modal-chat-drawer', window.closeChatDrawerAnimated);
+            const chatDrawerEl = document.getElementById('modal-chat-drawer');
+            if (chatDrawerEl) {
+                chatDrawerEl.addEventListener('pointerdown', () => {
+                    if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
+                }, { passive: true });
+            }
         })();
 
         function renderActiveDetailModal(order) {

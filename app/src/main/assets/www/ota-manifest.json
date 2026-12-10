@@ -1,7 +1,7 @@
 {
-  "version": "1.0.22",
+  "version": "1.0.23",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
-  "title": "Hemat Kuota & Optimasi Sinkronisasi Lokasi",
-  "message": "Sinkronisasi lokasi GPS kini lebih hemat kuota server tanpa mengurangi kecepatan terima orderan, chat, dan panggilan."
+  "title": "Dering Panjang Penumpang & Pencarian Acak Berulang",
+  "message": "HP penumpang kini berdering panjang saat dapat driver & chat masuk, serta orderan yang diaktifkan Admin mencari driver online acak terus-menerus."
 }
