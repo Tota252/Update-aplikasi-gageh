@@ -500,7 +500,7 @@
         </div>
 
         <!-- 4. MERCHANT DASHBOARD -->
-        <div id="view-merchant" class="hidden flex-1 flex flex-col bg-slate-50 relative pb-24">
+        <div id="view-merchant" class="hidden flex-1 flex flex-col bg-slate-50 relative pb-32">
             <div class="bg-emerald-950 text-white pt-6 pb-12 px-6 rounded-b-[2.5rem] shadow-lg">
                 <div class="flex items-center justify-between mb-5">
                     <div class="flex items-center gap-3 min-w-0">
@@ -582,10 +582,17 @@
                 </div>
             </div>
 
-            <button type="button" id="btn-merchant-add-menu" onclick="openMerchantMenuForm()" class="fixed bottom-20 left-4 md:left-[calc(50%-210px)] z-40 px-4 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
-                <i class="fas fa-plus"></i>
-                <span>Tambah Menu</span>
-            </button>
+            <div id="merch-floating-actions" class="hidden fixed bottom-5 left-4 md:left-[calc(50%-210px)] z-40 flex flex-col items-start gap-2">
+                <button type="button" id="btn-merchant-add-menu" onclick="openMerchantMenuForm()" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
+                    <i class="fas fa-plus"></i>
+                    <span>Tambah Menu</span>
+                </button>
+                <button type="button" id="btn-merchant-active-orders" onclick="openMerchantActiveOrdersModal()" class="px-4 py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
+                    <i class="fas fa-receipt"></i>
+                    <span>Transaksi Aktif</span>
+                    <span id="merch-active-orders-fab-badge" class="px-1.5 py-0.5 rounded-full bg-white text-orange-700 font-black text-[10px] leading-none min-w-[18px] text-center">0</span>
+                </button>
+            </div>
 
             <footer id="merch-brand-footer" class="px-6 mt-auto pt-6 pb-2 text-center">
                 <p class="text-[11px] font-semibold text-slate-400 leading-relaxed">
@@ -2350,6 +2357,113 @@
         </div>
     </div>
 
+    <!-- 12B. DAFTAR KARTU TRANSAKSI AKTIF MERCHANT -->
+    <div id="modal-merchant-active-orders" class="hidden fixed inset-0 bg-slate-950/75 z-[64] flex items-center justify-center p-4 overflow-y-auto" onclick="closeModal('modal-merchant-active-orders')">
+        <div class="bg-white w-full max-w-md rounded-3xl p-5 animate-slide-up shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col my-auto" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center shrink-0">
+                        <i class="fas fa-receipt text-base"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-base font-extrabold text-slate-900 truncate">Transaksi Aktif</h3>
+                            <span id="merch-active-modal-count" class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 text-[10px] font-black shrink-0">0</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 truncate">Ketuk salah satu kartu untuk membuka laci transaksi</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('modal-merchant-active-orders')" aria-label="Tutup Transaksi Aktif" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center shrink-0 transition">
+                    <i class="fas fa-times text-xs"></i>
+                </button>
+            </div>
+
+            <div id="merch-active-orders-modal-list" class="flex-1 overflow-y-auto space-y-2.5 pt-3 pr-0.5 min-h-[180px]"></div>
+        </div>
+    </div>
+
+    <!-- 12C. LACI DETAIL TRANSAKSI AKTIF MERCHANT -->
+    <div id="modal-merchant-order-drawer" class="hidden fixed inset-0 bg-slate-950/75 z-[67] flex items-end justify-center" onclick="closeMerchantTransactionDrawerAnimated()">
+        <div id="merch-drawer-sheet" class="bg-white w-full max-w-md rounded-t-[2rem] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden transition-transform duration-300" style="transform: translateY(100%);" onclick="event.stopPropagation()">
+            <div id="merch-drawer-drag-area" class="bg-slate-900 text-white pt-2.5 pb-3.5 px-5 select-none touch-none cursor-grab active:cursor-grabbing shrink-0">
+                <div class="w-12 h-1.5 rounded-full bg-slate-500/80 mx-auto mb-3"></div>
+                <div class="flex items-center justify-between gap-2.5">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span id="merch-drawer-status-badge" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 uppercase">Terverifikasi</span>
+                            <span id="merch-drawer-trxid" class="text-[10px] font-mono text-slate-300 truncate">TRX: -</span>
+                        </div>
+                        <h3 id="merch-drawer-title" class="text-base font-extrabold text-white truncate mt-1">Detail Transaksi</h3>
+                    </div>
+                    <button type="button" onclick="closeMerchantTransactionDrawerAnimated()" aria-label="Tutup Laci Transaksi" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 transition">
+                        <i class="fas fa-chevron-down text-xs"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-3.5 bg-slate-50">
+                <div id="merch-drawer-progress" class="bg-white rounded-2xl p-3.5 border border-slate-200 grid grid-cols-3 gap-2 text-center"></div>
+
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Pembeli</span>
+                        <span id="merch-drawer-buyer" class="font-extrabold text-slate-900 text-right truncate">-</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Kurir / Driver</span>
+                        <span id="merch-drawer-driver" class="font-extrabold text-slate-900 text-right truncate">-</span>
+                    </div>
+                    <div id="merch-drawer-plat-row" class="hidden flex items-center justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Plat Nomor</span>
+                        <span id="merch-drawer-plat" class="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded">-</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Waktu Order</span>
+                        <span id="merch-drawer-time" class="font-semibold text-slate-700 text-right">-</span>
+                    </div>
+                    <div id="merch-drawer-dest-row" class="hidden pt-1.5 border-t border-slate-100">
+                        <p class="text-[11px] font-semibold text-slate-500 mb-0.5">Titik Antar Pembeli</p>
+                        <p id="merch-drawer-dest" class="text-xs font-bold text-slate-800 leading-snug">-</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-200 space-y-2.5 text-xs">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Rincian Item Pesanan</p>
+                    <div id="merch-drawer-items" class="space-y-1.5"></div>
+                    <div id="merch-drawer-note-box" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold"></div>
+                    <div class="pt-2.5 border-t border-slate-200 flex items-center justify-between font-extrabold text-sm text-emerald-700">
+                        <span>Subtotal Makanan</span>
+                        <span id="merch-drawer-subtotal">Rp 0</span>
+                    </div>
+                </div>
+
+                <div id="merch-drawer-proof-box" class="hidden bg-white rounded-2xl p-3.5 border border-slate-200 space-y-2">
+                    <p class="text-[11px] font-bold text-slate-600">Bukti Pembayaran Terverifikasi (Dari Admin):</p>
+                    <img id="merch-drawer-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar" class="w-full max-h-44 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
+                </div>
+            </div>
+
+            <div id="merch-drawer-footer" class="p-4 bg-white border-t border-slate-200 shrink-0">
+                <div id="merch-drawer-swipe-wrap" class="hidden">
+                    <div id="merch-drawer-swipe-container" class="swipe-container">
+                        <div id="merch-drawer-swipe-track" class="swipe-track" style="background: linear-gradient(90deg, #ea580c, #c2410c);"></div>
+                        <div id="merch-drawer-swipe-thumb" class="swipe-thumb"><i class="fas fa-angles-right animate-chevron-nudge"></i></div>
+                        <span id="merch-drawer-swipe-label" class="swipe-text">GESER KANAN: SIAPKAN PESANAN &gt;&gt;</span>
+                    </div>
+                </div>
+                <div id="merch-drawer-delivering-box" class="hidden space-y-2.5">
+                    <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2.5 text-xs font-bold">
+                        <i class="fas fa-motorcycle text-emerald-600 text-base shrink-0"></i>
+                        <span>Pesanan sudah diserahkan ke kurir dan sedang dalam perjalanan ke pembeli.</span>
+                    </div>
+                    <button type="button" onclick="closeMerchantTransactionDrawerAnimated()" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
+                        Tutup Laci
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 13. CROPPER FOTO PERSEGI 1:1 (MAKANAN & MERCHANT) -->
     <div id="modal-square-cropper" class="hidden fixed inset-0 bg-slate-950/85 z-[90] flex items-center justify-center p-4">
         <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-3.5 animate-slide-up">
@@ -2402,7 +2516,9 @@
     <script>
         window.syncFloatingCsVisibility = function() {
             const csBtn = document.getElementById('btn-cs-float');
+            const merchActions = document.getElementById('merch-floating-actions');
             const merchAddBtn = document.getElementById('btn-merchant-add-menu');
+            const merchActiveBtn = document.getElementById('btn-merchant-active-orders');
             const modalIdsToHideFloat = [
                 'modal-active-detail', 'modal-chat-drawer', 'modal-voice-call',
                 'modal-delivery-proof', 'modal-activity', 'modal-chat-contacts',
@@ -2411,19 +2527,21 @@
                 'modal-food-home', 'modal-food-item-detail', 'modal-food-cart-switch',
                 'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris',
                 'modal-food-progress', 'modal-merchant-menu-form', 'modal-merchant-order-popup',
+                'modal-merchant-active-orders', 'modal-merchant-order-drawer',
                 'modal-merchant-register-form', 'modal-merchant-auth', 'modal-square-cropper'
             ];
             const anyOverlayOpen = modalIdsToHideFloat.some(id => !document.getElementById(id)?.classList.contains('hidden'));
             if (csBtn) {
                 csBtn.classList.toggle('hidden', anyOverlayOpen);
             }
-            if (merchAddBtn) {
-                const merchViewHidden = document.getElementById('view-merchant')?.classList.contains('hidden');
-                const extraHide = !document.getElementById('modal-topup')?.classList.contains('hidden') ||
-                    !document.getElementById('modal-account-history')?.classList.contains('hidden') ||
-                    !document.getElementById('modal-cs')?.classList.contains('hidden');
-                merchAddBtn.classList.toggle('hidden', Boolean(merchViewHidden || anyOverlayOpen || extraHide));
-            }
+            const merchViewHidden = document.getElementById('view-merchant')?.classList.contains('hidden');
+            const extraHide = !document.getElementById('modal-topup')?.classList.contains('hidden') ||
+                !document.getElementById('modal-account-history')?.classList.contains('hidden') ||
+                !document.getElementById('modal-cs')?.classList.contains('hidden');
+            const hideMerchFloat = Boolean(merchViewHidden || anyOverlayOpen || extraHide);
+            if (merchActions) merchActions.classList.toggle('hidden', hideMerchFloat);
+            if (merchAddBtn) merchAddBtn.classList.toggle('hidden', hideMerchFloat);
+            if (merchActiveBtn) merchActiveBtn.classList.toggle('hidden', hideMerchFloat);
         };
         window.openModal = function(id) {
             const el = document.getElementById(id);
@@ -2782,6 +2900,8 @@
                 'modal-food-progress',
                 'modal-food-home',
                 'modal-merchant-menu-form',
+                'modal-merchant-order-drawer',
+                'modal-merchant-active-orders',
                 'modal-merchant-order-popup',
                 'modal-merchant-register-form',
                 'modal-merchant-auth',
@@ -2799,6 +2919,7 @@
                     if (id === 'modal-broadcast') closeBroadcastModal();
                     else if (id === 'modal-chat-drawer') window.closeChatDrawerAnimated();
                     else if (id === 'modal-active-detail') window.closeActiveOrderDetailAnimated();
+                    else if (id === 'modal-merchant-order-drawer') window.closeMerchantTransactionDrawerAnimated();
                     else window.closeModal(id);
                     return true;
                 }
@@ -4826,6 +4947,8 @@
                 'modal-merchant-auth',
                 'modal-merchant-register-form',
                 'modal-merchant-menu-form',
+                'modal-merchant-active-orders',
+                'modal-merchant-order-drawer',
                 'modal-merchant-order-popup'
             ];
             allModals.forEach((id) => {
@@ -5757,7 +5880,7 @@
             [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
             unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
             stopPartnerLiveLocationListener();
-            ['modal-active-detail', 'modal-incoming-order', 'modal-voice-call', 'modal-topup', 'modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-order-form', 'modal-trx-detail', 'modal-cs', 'modal-driver-register-form', 'modal-driver-auth', 'modal-account-suspended', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-force-update', 'modal-food-home', 'modal-food-item-detail', 'modal-food-cart-switch', 'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-merchant-auth', 'modal-merchant-register-form', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-order-popup'].forEach(id => closeModal(id));
+            ['modal-active-detail', 'modal-incoming-order', 'modal-voice-call', 'modal-topup', 'modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-order-form', 'modal-trx-detail', 'modal-cs', 'modal-driver-register-form', 'modal-driver-auth', 'modal-account-suspended', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-force-update', 'modal-food-home', 'modal-food-item-detail', 'modal-food-cart-switch', 'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-merchant-auth', 'modal-merchant-register-form', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup'].forEach(id => closeModal(id));
             document.getElementById('active-order-drawer').classList.add('hidden');
             document.getElementById('pax-searching-box').classList.add('hidden');
             document.getElementById('view-passenger').classList.add('hidden');
@@ -10124,6 +10247,40 @@
 
             bindDragToClose('active-detail-drag-area', 'modal-active-detail', window.closeActiveOrderDetailAnimated);
             bindDragToClose('chat-drawer-drag-area', 'modal-chat-drawer', window.closeChatDrawerAnimated);
+            const merchDragHandle = document.getElementById('merch-drawer-drag-area');
+            const merchDrawerSheet = document.getElementById('merch-drawer-sheet');
+            if (merchDragHandle && merchDrawerSheet) {
+                let startY = 0, lastDy = 0, startMs = 0, dragging = false;
+                merchDragHandle.addEventListener('touchstart', (e) => {
+                    if (e.target && e.target.closest('button')) return;
+                    if (!e.touches || !e.touches.length) return;
+                    dragging = true;
+                    startY = e.touches[0].clientY;
+                    lastDy = 0;
+                    startMs = Date.now();
+                    merchDrawerSheet.style.transition = 'none';
+                }, { passive: true });
+                merchDragHandle.addEventListener('touchmove', (e) => {
+                    if (!dragging || !e.touches || !e.touches.length) return;
+                    const dy = Math.max(0, e.touches[0].clientY - startY);
+                    lastDy = dy;
+                    merchDrawerSheet.style.transform = `translateY(${dy}px)`;
+                }, { passive: true });
+                merchDragHandle.addEventListener('touchend', () => {
+                    if (!dragging) return;
+                    dragging = false;
+                    merchDrawerSheet.style.transition = '';
+                    const elapsed = Math.max(1, Date.now() - startMs);
+                    const velocity = lastDy / elapsed;
+                    if (lastDy > 110 || (lastDy > 45 && velocity > 0.45)) {
+                        if (typeof window.closeMerchantTransactionDrawerAnimated === 'function') {
+                            window.closeMerchantTransactionDrawerAnimated();
+                        }
+                    } else {
+                        merchDrawerSheet.style.transform = 'translateY(0)';
+                    }
+                }, { passive: true });
+            }
             const chatDrawerEl = document.getElementById('modal-chat-drawer');
             if (chatDrawerEl) {
                 chatDrawerEl.addEventListener('pointerdown', () => {
@@ -12091,7 +12248,7 @@
                 [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
                 unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
                 stopPartnerLiveLocationListener();
-                ['modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-active-detail', 'modal-topup', 'modal-order-form', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-order-popup', 'modal-food-home', 'modal-food-item-detail', 'modal-food-checkout', 'modal-food-qris', 'modal-food-driver-found', 'modal-food-progress'].forEach(id => closeModal(id));
+                ['modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-active-detail', 'modal-topup', 'modal-order-form', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup', 'modal-food-home', 'modal-food-item-detail', 'modal-food-checkout', 'modal-food-qris', 'modal-food-driver-found', 'modal-food-progress'].forEach(id => closeModal(id));
                 document.getElementById('active-order-drawer').classList.add('hidden');
                 document.getElementById('pax-searching-box').classList.add('hidden');
                 document.getElementById('view-passenger').classList.add('hidden');
@@ -12672,6 +12829,7 @@
         let merchantActiveMenuPhotoSlot = -1;
         let merchantActiveOrdersCache = [];
         let activeMerchantPopupOrder = null;
+        let activeMerchantDrawerTrxId = null;
         let lastKnownMerchantBalance = null;
         let lastMerchantTopupDecisionSig = '';
         let isInitialMerchantMenuSync = true;
@@ -14611,26 +14769,113 @@
 
         // ==================== MERCHANT VERIFIED ORDERS & SWIPE HANDOFF ====================
 
-        function renderMerchantActiveOrders() {
-            const sec = document.getElementById('merch-active-orders-section');
-            const listEl = document.getElementById('merch-active-orders-list');
-            if (!sec || !listEl) return;
-            const activeList = merchantActiveOrdersCache.filter((o) =>
+        function getMerchantActiveOrdersList() {
+            return merchantActiveOrdersCache.filter((o) =>
                 ['admin_approved_preparing', 'courier_delivering'].includes(String(o.foodStatus || '')) &&
                 !['cancelled', 'completed'].includes(o.status)
             );
-            sec.classList.toggle('hidden', activeList.length === 0);
+        }
+
+        function formatMerchantOrderTime(ts) {
+            const ms = Number(ts || 0);
+            if (!ms) return '-';
+            try {
+                return new Date(ms).toLocaleString('id-ID', {
+                    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+                });
+            } catch (_) {
+                return '-';
+            }
+        }
+
+        function renderMerchantActiveOrders() {
+            const sec = document.getElementById('merch-active-orders-section');
+            const listEl = document.getElementById('merch-active-orders-list');
+            const fabBadge = document.getElementById('merch-active-orders-fab-badge');
+            const activeList = getMerchantActiveOrdersList();
+
+            if (fabBadge) {
+                fabBadge.innerText = String(activeList.length);
+                fabBadge.classList.toggle('animate-pulse', activeList.length > 0);
+            }
+
+            if (sec && listEl) {
+                sec.classList.toggle('hidden', activeList.length === 0);
+                if (activeList.length === 0) {
+                    listEl.innerHTML = '';
+                } else {
+                    listEl.innerHTML = activeList.map((o) => {
+                        const itemsHtml = Array.isArray(o.items)
+                            ? o.items.map((it) => {
+                                const vars = Array.isArray(it.selectedVariants) && it.selectedVariants.length ? ` (${it.selectedVariants.map((v) => v.name).join(', ')})` : '';
+                                return `<p class="text-[11px] text-slate-700 font-semibold">• <strong>${Number(it.qty || 1)}x</strong> ${escapeHtml(it.name || '')}${escapeHtml(vars)}</p>`;
+                            }).join('')
+                            : '';
+                        const fs = String(o.foodStatus || '');
+                        const prepared = Boolean(o.merchantPreparedAt);
+                        const statusBadge = fs === 'courier_delivering'
+                            ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">DISERAHKAN KE KURIR</span>'
+                            : (prepared
+                                ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">SEDANG DISIAPKAN</span>'
+                                : '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">PESANAN BARU TERVERIFIKASI</span>');
+                        return `
+                            <div onclick="openMerchantTransactionDrawer('${escapeHtml(o.trxId)}')" class="bg-white rounded-2xl p-4 border-2 border-orange-300 shadow-sm space-y-2.5 cursor-pointer active:scale-[0.99] transition">
+                                <div class="flex items-center justify-between gap-2">
+                                    ${statusBadge}
+                                    <span class="text-[10px] font-mono text-slate-400">${escapeHtml(o.trxId)}</span>
+                                </div>
+                                <p class="text-xs font-extrabold text-slate-900">Pembeli: ${escapeHtml(o.paxName || '-')} · Driver: ${escapeHtml(o.driverName || '-')}</p>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                                    ${itemsHtml}
+                                    ${o.merchantNote ? `<p class="text-[11px] font-bold text-amber-800 mt-1">Catatan: ${escapeHtml(o.merchantNote)}</p>` : ''}
+                                </div>
+                                <div class="flex items-center justify-between text-xs font-extrabold text-emerald-700">
+                                    <span>Subtotal Makanan</span>
+                                    <span>Rp ${formatRupiah(o.foodSubtotal || 0)}</span>
+                                </div>
+                                <div class="pt-1 flex items-center justify-between text-[11px] font-extrabold ${fs === 'admin_approved_preparing' ? 'text-orange-600' : 'text-emerald-700'}">
+                                    <span>${fs === 'admin_approved_preparing' ? (prepared ? 'Ketuk untuk serahkan ke kurir' : 'Ketuk laci & siapkan pesanan') : 'Ketuk untuk buka laci transaksi'}</span>
+                                    <i class="fas fa-chevron-right"></i>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            renderMerchantActiveOrdersModal();
+            if (activeMerchantDrawerTrxId) {
+                const drawerEl = document.getElementById('modal-merchant-order-drawer');
+                if (drawerEl && !drawerEl.classList.contains('hidden')) {
+                    const updatedOrder = activeList.find((x) => x.trxId === activeMerchantDrawerTrxId);
+                    if (updatedOrder) {
+                        renderMerchantTransactionDrawer(updatedOrder);
+                    } else {
+                        closeMerchantTransactionDrawerAnimated();
+                    }
+                }
+            }
+        }
+
+        function renderMerchantActiveOrdersModal() {
+            const listEl = document.getElementById('merch-active-orders-modal-list');
+            const countEl = document.getElementById('merch-active-modal-count');
+            const activeList = getMerchantActiveOrdersList();
+            if (countEl) countEl.innerText = String(activeList.length);
+            if (!listEl) return;
             if (activeList.length === 0) {
-                listEl.innerHTML = '';
+                listEl.innerHTML = `
+                    <div class="text-center py-10 px-4 space-y-2">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-lg">
+                            <i class="fas fa-receipt"></i>
+                        </div>
+                        <p class="text-xs font-extrabold text-slate-700">Belum ada transaksi aktif</p>
+                        <p class="text-[11px] text-slate-500 leading-relaxed">Pesanan Food yang sudah diverifikasi Admin Kontrol akan muncul di sini.</p>
+                    </div>
+                `;
                 return;
             }
             listEl.innerHTML = activeList.map((o) => {
-                const itemsHtml = Array.isArray(o.items)
-                    ? o.items.map((it) => {
-                        const vars = Array.isArray(it.selectedVariants) && it.selectedVariants.length ? ` (${it.selectedVariants.map((v) => v.name).join(', ')})` : '';
-                        return `<p class="text-[11px] text-slate-700 font-semibold">• <strong>${Number(it.qty || 1)}x</strong> ${escapeHtml(it.name || '')}${escapeHtml(vars)}</p>`;
-                    }).join('')
-                    : '';
                 const fs = String(o.foodStatus || '');
                 const prepared = Boolean(o.merchantPreparedAt);
                 const statusBadge = fs === 'courier_delivering'
@@ -14638,29 +14883,192 @@
                     : (prepared
                         ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">SEDANG DISIAPKAN</span>'
                         : '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">PESANAN BARU TERVERIFIKASI</span>');
+                const borderClass = fs === 'courier_delivering' ? 'border-emerald-200 hover:border-emerald-400' : 'border-orange-200 hover:border-orange-400';
+                const totalQty = Array.isArray(o.items) ? o.items.reduce((acc, it) => acc + Number(it.qty || 1), 0) : 0;
+                const itemsPreview = Array.isArray(o.items)
+                    ? o.items.map((it) => `${Number(it.qty || 1)}x ${it.name || ''}`).join(', ')
+                    : '-';
                 return `
-                    <div class="bg-white rounded-2xl p-4 border-2 border-orange-300 shadow-sm space-y-2.5">
+                    <button type="button" onclick="openMerchantTransactionDrawer('${escapeHtml(o.trxId)}')" class="w-full text-left bg-white rounded-2xl p-4 border-2 ${borderClass} shadow-sm space-y-2.5 active:scale-[0.98] transition">
                         <div class="flex items-center justify-between gap-2">
                             ${statusBadge}
                             <span class="text-[10px] font-mono text-slate-400">${escapeHtml(o.trxId)}</span>
                         </div>
-                        <p class="text-xs font-extrabold text-slate-900">Pembeli: ${escapeHtml(o.paxName || '-')} · Driver: ${escapeHtml(o.driverName || '-')}</p>
-                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                            ${itemsHtml}
-                            ${o.merchantNote ? `<p class="text-[11px] font-bold text-amber-800 mt-1">Catatan: ${escapeHtml(o.merchantNote)}</p>` : ''}
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(o.paxName || 'Pembeli')}</p>
+                                <p class="text-[11px] text-slate-500 truncate">Kurir: ${escapeHtml(o.driverName || '-')}${o.driverPlat ? ` (${escapeHtml(o.driverPlat)})` : ''}</p>
+                            </div>
+                            <span class="text-[10px] font-semibold text-slate-400 shrink-0">${escapeHtml(formatMerchantOrderTime(o.adminVerifiedAt || o.createdAt))}</span>
                         </div>
-                        <div class="flex items-center justify-between text-xs font-extrabold text-emerald-700">
-                            <span>Subtotal Makanan</span>
-                            <span>Rp ${formatRupiah(o.foodSubtotal || 0)}</span>
+                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                            <p class="text-[11px] font-semibold text-slate-700 line-clamp-2">${escapeHtml(itemsPreview)}</p>
+                            ${o.merchantNote ? `<p class="text-[10px] font-bold text-amber-800 mt-1 truncate">Catatan: ${escapeHtml(o.merchantNote)}</p>` : ''}
                         </div>
-                        ${fs === 'admin_approved_preparing' ? `
-                            <button type="button" onclick="openMerchantOrderPopupById('${escapeHtml(o.trxId)}')" class="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs shadow">
-                                ${prepared ? 'Geser Serahkan ke Kurir' : 'Buka & Siapkan Pesanan'}
-                            </button>
-                        ` : ''}
-                    </div>
+                        <div class="flex items-center justify-between pt-0.5">
+                            <div>
+                                <p class="text-[10px] text-slate-400 font-semibold">${totalQty} Item · Subtotal Makanan</p>
+                                <p class="text-sm font-extrabold text-emerald-700">Rp ${formatRupiah(o.foodSubtotal || 0)}</p>
+                            </div>
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-extrabold">
+                                <span>Buka Laci</span>
+                                <i class="fas fa-chevron-right text-[10px]"></i>
+                            </span>
+                        </div>
+                    </button>
                 `;
             }).join('');
+        }
+
+        window.openMerchantActiveOrdersModal = () => {
+            renderMerchantActiveOrdersModal();
+            openModal('modal-merchant-active-orders');
+        };
+
+        window.openMerchantTransactionDrawer = (trxId) => {
+            const order = getMerchantActiveOrdersList().find((x) => x.trxId === trxId) || merchantActiveOrdersCache.find((x) => x.trxId === trxId);
+            if (!order) {
+                showDialog('Transaksi Tidak Ditemukan', 'Transaksi ini sudah selesai atau tidak lagi aktif.', 'info');
+                return;
+            }
+            activeMerchantDrawerTrxId = order.trxId;
+            renderMerchantTransactionDrawer(order);
+            const drawerModal = document.getElementById('modal-merchant-order-drawer');
+            const sheet = document.getElementById('merch-drawer-sheet');
+            if (!drawerModal || !sheet) return;
+            sheet.style.transform = 'translateY(100%)';
+            drawerModal.classList.remove('hidden');
+            if (typeof window.syncFloatingCsVisibility === 'function') window.syncFloatingCsVisibility();
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    sheet.style.transform = 'translateY(0)';
+                });
+            });
+        };
+
+        window.closeMerchantTransactionDrawerAnimated = () => {
+            const drawerModal = document.getElementById('modal-merchant-order-drawer');
+            const sheet = document.getElementById('merch-drawer-sheet');
+            if (!drawerModal || drawerModal.classList.contains('hidden')) return;
+            activeMerchantDrawerTrxId = null;
+            if (sheet) sheet.style.transform = 'translateY(100%)';
+            setTimeout(() => {
+                drawerModal.classList.add('hidden');
+                if (sheet) sheet.style.transform = '';
+                if (typeof window.syncFloatingCsVisibility === 'function') window.syncFloatingCsVisibility();
+            }, 260);
+        };
+
+        function renderMerchantTransactionDrawer(order) {
+            if (!order) return;
+            const fs = String(order.foodStatus || '');
+            const prepared = Boolean(order.merchantPreparedAt);
+            const handedOver = fs === 'courier_delivering';
+
+            const badgeEl = document.getElementById('merch-drawer-status-badge');
+            if (badgeEl) {
+                if (handedOver) {
+                    badgeEl.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 uppercase';
+                    badgeEl.innerText = 'Diserahkan ke Kurir';
+                } else if (prepared) {
+                    badgeEl.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-orange-400 text-slate-950 uppercase';
+                    badgeEl.innerText = 'Sedang Disiapkan';
+                } else {
+                    badgeEl.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 uppercase';
+                    badgeEl.innerText = 'Terverifikasi Admin';
+                }
+            }
+            const trxEl = document.getElementById('merch-drawer-trxid');
+            if (trxEl) trxEl.innerText = `TRX: ${order.trxId || '-'}`;
+            const titleEl = document.getElementById('merch-drawer-title');
+            if (titleEl) titleEl.innerText = `Pesanan ${order.paxName || 'Pembeli'}`;
+
+            const progressEl = document.getElementById('merch-drawer-progress');
+            if (progressEl) {
+                const steps = [
+                    { label: 'Terverifikasi', done: true },
+                    { label: 'Disiapkan', done: prepared || handedOver },
+                    { label: 'Ke Kurir', done: handedOver }
+                ];
+                progressEl.innerHTML = steps.map((st, idx) => `
+                    <div class="flex flex-col items-center gap-1">
+                        <span class="w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center ${st.done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'}">
+                            ${st.done ? '<i class="fas fa-check text-[10px]"></i>' : (idx + 1)}
+                        </span>
+                        <span class="text-[10px] font-extrabold ${st.done ? 'text-emerald-700' : 'text-slate-400'}">${st.label}</span>
+                    </div>
+                `).join('');
+            }
+
+            const buyerEl = document.getElementById('merch-drawer-buyer');
+            if (buyerEl) buyerEl.innerText = order.paxName || '-';
+            const driverEl = document.getElementById('merch-drawer-driver');
+            if (driverEl) driverEl.innerText = order.driverName || '-';
+            const platRow = document.getElementById('merch-drawer-plat-row');
+            const platEl = document.getElementById('merch-drawer-plat');
+            if (platRow && platEl) {
+                if (order.driverPlat) {
+                    platEl.innerText = order.driverPlat;
+                    platRow.classList.remove('hidden');
+                } else {
+                    platRow.classList.add('hidden');
+                }
+            }
+            const timeEl = document.getElementById('merch-drawer-time');
+            if (timeEl) timeEl.innerText = formatMerchantOrderTime(order.adminVerifiedAt || order.createdAt);
+
+            const destRow = document.getElementById('merch-drawer-dest-row');
+            const destEl = document.getElementById('merch-drawer-dest');
+            if (destRow && destEl) {
+                if (order.destination) {
+                    destEl.innerText = order.destination;
+                    destRow.classList.remove('hidden');
+                } else {
+                    destRow.classList.add('hidden');
+                }
+            }
+
+            const itemsHtml = Array.isArray(order.items)
+                ? order.items.map((it) => {
+                    const vars = Array.isArray(it.selectedVariants) && it.selectedVariants.length ? ` (${it.selectedVariants.map((v) => v.name).join(', ')})` : '';
+                    return `<div class="flex justify-between gap-2 text-slate-800"><span><strong>${Number(it.qty || 1)}x</strong> ${escapeHtml(it.name || '')}${escapeHtml(vars)}</span><strong>Rp ${formatRupiah(it.lineSubtotal || 0)}</strong></div>`;
+                }).join('')
+                : '';
+            const itemsEl = document.getElementById('merch-drawer-items');
+            if (itemsEl) itemsEl.innerHTML = itemsHtml;
+
+            const noteBox = document.getElementById('merch-drawer-note-box');
+            if (noteBox) {
+                if (order.merchantNote) {
+                    noteBox.innerText = `Pesan Pembeli: ${order.merchantNote}`;
+                    noteBox.classList.remove('hidden');
+                } else {
+                    noteBox.classList.add('hidden');
+                }
+            }
+            const subtotalEl = document.getElementById('merch-drawer-subtotal');
+            if (subtotalEl) subtotalEl.innerText = `Rp ${formatRupiah(order.foodSubtotal || 0)}`;
+
+            const proofBox = document.getElementById('merch-drawer-proof-box');
+            const proofImg = document.getElementById('merch-drawer-proof-img');
+            const proofSrc = order.forwardedPaymentProofUrl || order.buyerPaymentProofUrl || '';
+            if (proofBox && proofImg && isSafeImageSrc(proofSrc)) {
+                proofImg.src = proofSrc;
+                proofBox.classList.remove('hidden');
+            } else if (proofBox) {
+                proofBox.classList.add('hidden');
+            }
+
+            const swipeWrap = document.getElementById('merch-drawer-swipe-wrap');
+            const deliveringBox = document.getElementById('merch-drawer-delivering-box');
+            if (fs === 'admin_approved_preparing') {
+                if (swipeWrap) swipeWrap.classList.remove('hidden');
+                if (deliveringBox) deliveringBox.classList.add('hidden');
+                setupMerchantDrawerSwipe(order);
+            } else {
+                if (swipeWrap) swipeWrap.classList.add('hidden');
+                if (deliveringBox) deliveringBox.classList.remove('hidden');
+            }
         }
 
         window.openMerchantOrderPopupById = (trxId) => {
@@ -14709,11 +15117,11 @@
             if (!prepared && !fromNotif) startContinuousRing();
         };
 
-        function setupMerchantPopupSwipe(order) {
-            const container = document.getElementById('merch-popup-swipe-container');
-            const thumb = document.getElementById('merch-popup-swipe-thumb');
-            const track = document.getElementById('merch-popup-swipe-track');
-            const label = document.getElementById('merch-popup-swipe-label');
+        function setupMerchantSwipeControl(ids, order, source) {
+            const container = document.getElementById(ids.containerId);
+            const thumb = document.getElementById(ids.thumbId);
+            const track = document.getElementById(ids.trackId);
+            const label = document.getElementById(ids.labelId);
             if (!container || !thumb || !track || !label) return;
 
             const isStage2 = Boolean(order.merchantPreparedAt);
@@ -14722,16 +15130,15 @@
             track.style.width = '56px';
             thumb.style.left = '4px';
 
+            if (thumb._merchSwipeCleanup) {
+                try { thumb._merchSwipeCleanup(); } catch (_) {}
+            }
+
             let isDragging = false, startX = 0, currentX = 0;
-            const onStart = (e) => {
-                isDragging = true;
-                startX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
-                thumb.style.transition = 'none';
-                track.style.transition = 'none';
-            };
             const onMove = (e) => {
                 if (!isDragging) return;
-                const x = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+                const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+                const x = pt.clientX;
                 const max = container.offsetWidth - thumb.offsetWidth - 8;
                 currentX = Math.max(0, Math.min(x - startX, max));
                 thumb.style.left = (4 + currentX) + 'px';
@@ -14740,27 +15147,64 @@
             const onEnd = async () => {
                 if (!isDragging) return;
                 isDragging = false;
+                detachWindowListeners();
                 const max = container.offsetWidth - thumb.offsetWidth - 8;
                 thumb.style.transition = 'left 0.25s ease';
                 track.style.transition = 'width 0.25s ease';
                 if (currentX >= max * 0.72) {
                     thumb.style.left = (4 + max) + 'px';
                     track.style.width = '100%';
-                    await handleMerchantOrderSwipeConfirm(order);
+                    await handleMerchantOrderSwipeConfirm(order, source);
                 } else {
                     thumb.style.left = '4px';
                     track.style.width = '56px';
                 }
             };
+            const attachWindowListeners = () => {
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('touchmove', onMove, { passive: true });
+                window.addEventListener('mouseup', onEnd);
+                window.addEventListener('touchend', onEnd);
+            };
+            const detachWindowListeners = () => {
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('touchmove', onMove);
+                window.removeEventListener('mouseup', onEnd);
+                window.removeEventListener('touchend', onEnd);
+            };
+            const onStart = (e) => {
+                isDragging = true;
+                currentX = 0;
+                const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+                startX = pt.clientX;
+                thumb.style.transition = 'none';
+                track.style.transition = 'none';
+                attachWindowListeners();
+            };
             thumb.onmousedown = onStart;
             thumb.ontouchstart = onStart;
-            window.onmousemove = onMove;
-            window.ontouchmove = onMove;
-            window.onmouseup = onEnd;
-            window.ontouchend = onEnd;
+            thumb._merchSwipeCleanup = detachWindowListeners;
         }
 
-        async function handleMerchantOrderSwipeConfirm(order) {
+        function setupMerchantPopupSwipe(order) {
+            setupMerchantSwipeControl({
+                containerId: 'merch-popup-swipe-container',
+                thumbId: 'merch-popup-swipe-thumb',
+                trackId: 'merch-popup-swipe-track',
+                labelId: 'merch-popup-swipe-label'
+            }, order, 'popup');
+        }
+
+        function setupMerchantDrawerSwipe(order) {
+            setupMerchantSwipeControl({
+                containerId: 'merch-drawer-swipe-container',
+                thumbId: 'merch-drawer-swipe-thumb',
+                trackId: 'merch-drawer-swipe-track',
+                labelId: 'merch-drawer-swipe-label'
+            }, order, 'drawer');
+        }
+
+        async function handleMerchantOrderSwipeConfirm(order, source = 'popup') {
             if (!order || !order.trxId || !appState.userData?.id) return;
             stopContinuousRing();
             clearNativeOrderNotificationSafe(order.trxId);
@@ -14770,8 +15214,13 @@
                     const nowMs = Date.now();
                     await writeOrderDocFast(order.trxId, { merchantPreparedAt: nowMs }, true, 5500);
                     const updated = { ...order, merchantPreparedAt: nowMs };
-                    activeMerchantPopupOrder = updated;
-                    setupMerchantPopupSwipe(updated);
+                    if (activeMerchantPopupOrder && activeMerchantPopupOrder.trxId === updated.trxId) {
+                        activeMerchantPopupOrder = updated;
+                        setupMerchantPopupSwipe(updated);
+                    }
+                    if (activeMerchantDrawerTrxId === updated.trxId) {
+                        renderMerchantTransactionDrawer(updated);
+                    }
                     triggerFeedback('notify');
                     return;
                 }
@@ -14801,6 +15250,9 @@
 
                 closeModal('modal-merchant-order-popup');
                 activeMerchantPopupOrder = null;
+                if (source === 'drawer' && activeMerchantDrawerTrxId === order.trxId) {
+                    renderMerchantTransactionDrawer({ ...order, foodStatus: 'courier_delivering', merchantHandedOverAt: nowMs });
+                }
                 showDialog('Diserahkan ke Kurir', 'Pesanan diserahkan ke driver untuk diantar ke pembeli. Saldo Merchant dipotong Rp 1.500.', 'info');
 
                 resolvePartnerFcmToken(order, 'pax').then((tok) => {
