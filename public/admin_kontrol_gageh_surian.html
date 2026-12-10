@@ -1717,8 +1717,8 @@ self.addEventListener('notificationclick', (event) => {
             mapsUrl?(0,m.jsx)("a",{href:mapsUrl,target:"_blank",rel:"noreferrer",className:"inline-block text-emerald-400 underline text-[11px] font-semibold mt-0.5",children:`Buka GPS Gerai (${Number(mItem.lat).toFixed(5)}, ${Number(mItem.lng).toFixed(5)})`}):(0,m.jsx)("p",{className:"text-[11px] text-rose-400",children:"Koordinat GPS gerai belum diisi"})
           ]}),
           (0,m.jsxs)("div",{className:"grid grid-cols-3 gap-2",children:[
-            [{l:"Foto Pemilik",s:mItem.ownerPhoto},{l:"Gerai Depan",s:mItem.storeFrontPhoto},{l:"Gerai Samping",s:mItem.storeSidePhoto}].map((ph,idx)=>(0,m.jsxs)("div",{onClick:()=>ph.s&&a(`${ph.l} - ${mItem.storeName||id}`,ph.s),className:"rounded-xl overflow-hidden border border-slate-800 bg-[#0B111E] cursor-pointer",children:[
-              ph.s?(0,m.jsx)("img",{src:ph.s,alt:ph.l,className:"w-full h-20 object-cover"}):(0,m.jsx)("div",{className:"w-full h-20 flex items-center justify-center text-[10px] text-slate-600",children:"Kosong"}),
+            [{l:"Foto Pemilik",s:mItem.ownerPhoto},{l:"Gerai Depan",s:mItem.storeFrontPhoto||mItem.frontPhoto},{l:"Gerai Samping",s:mItem.storeSidePhoto||mItem.sidePhoto}].map((ph,idx)=>(0,m.jsxs)("div",{onClick:()=>ph.s&&a(`${ph.l} - ${mItem.storeName||id}`,ph.s),className:"rounded-xl overflow-hidden border border-slate-800 bg-[#0B111E] cursor-pointer",children:[
+              ph.s?(0,m.jsx)("img",{src:ph.s,alt:ph.l,className:"w-full aspect-square object-cover"}):(0,m.jsx)("div",{className:"w-full aspect-square flex items-center justify-center text-[10px] text-slate-600",children:"Kosong"}),
               (0,m.jsx)("p",{className:"text-[10px] text-center text-slate-300 py-1 font-semibold",children:ph.l})
             ]},idx))
           ]}),
@@ -1766,7 +1766,7 @@ self.addEventListener('notificationclick', (event) => {
       (0,m.jsxs)("div",{className:"bg-[#0F1623] border border-slate-800 rounded-2xl p-4 space-y-4",children:[
         (0,m.jsx)("h3",{className:"text-sm font-extrabold text-white",children:"Status & Jadwal Operasional Food"}),
         (0,m.jsxs)("label",{className:"flex items-center justify-between gap-3 bg-[#0B111E] border border-slate-800 rounded-xl p-3 cursor-pointer",children:[
-          (0,m.jsxs)("div",{children:[(0,m.jsx)("p",{className:"text-xs font-bold text-white",children:"Aktifkan Fitur Food (Online)"}),(0,m.jsx)("p",{className:"text-[11px] text-slate-400",children:"Jika dimatikan, Penumpang & Merchant melihat pesan 'Fitur pesan makanan saat ini sedang offline'."})]}),
+          (0,m.jsxs)("div",{children:[(0,m.jsx)("p",{className:"text-xs font-bold text-white",children:"Aktifkan Fitur Food (Online)"}),(0,m.jsx)("p",{className:"text-[11px] text-slate-400",children:"Jika dimatikan, Penumpang & Merchant melihat pesan 'Saat ini Fitur untuk pesan Makanan Berada Di luar Jam Operasional Sistem Silahkan kembali lagi Pada Jam Kerja'."})]}),
           (0,m.jsx)("input",{type:"checkbox",checked:cfgOnline,onChange:ev=>setCfgOnline(ev.target.checked),className:"w-5 h-5 accent-emerald-500"})
         ]}),
         (0,m.jsxs)("label",{className:"flex items-center justify-between gap-3 bg-[#0B111E] border border-slate-800 rounded-xl p-3 cursor-pointer",children:[
