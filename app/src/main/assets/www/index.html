@@ -500,7 +500,7 @@
         </div>
 
         <!-- 4. MERCHANT DASHBOARD -->
-        <div id="view-merchant" class="hidden flex-1 flex flex-col bg-slate-50 relative pb-32">
+        <div id="view-merchant" class="hidden flex-1 flex flex-col bg-slate-50 relative pb-24">
             <div class="bg-emerald-950 text-white pt-6 pb-12 px-6 rounded-b-[2.5rem] shadow-lg">
                 <div class="flex items-center justify-between mb-5">
                     <div class="flex items-center gap-3 min-w-0">
@@ -582,17 +582,10 @@
                 </div>
             </div>
 
-            <div id="merch-floating-actions" class="hidden fixed bottom-5 left-4 md:left-[calc(50%-210px)] z-40 flex flex-col items-start gap-2">
-                <button type="button" id="btn-merchant-add-menu" onclick="openMerchantMenuForm()" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
-                    <i class="fas fa-plus"></i>
-                    <span>Tambah Menu</span>
-                </button>
-                <button type="button" id="btn-merchant-active-orders" onclick="openMerchantActiveOrdersModal()" class="px-4 py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
-                    <i class="fas fa-receipt"></i>
-                    <span>Transaksi Aktif</span>
-                    <span id="merch-active-orders-fab-badge" class="px-1.5 py-0.5 rounded-full bg-white text-orange-700 font-black text-[10px] leading-none min-w-[18px] text-center">0</span>
-                </button>
-            </div>
+            <button type="button" id="btn-merchant-add-menu" onclick="openMerchantMenuForm()" class="fixed bottom-20 left-4 md:left-[calc(50%-210px)] z-40 px-4 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xl border-2 border-white flex items-center gap-2 active:scale-95 transition">
+                <i class="fas fa-plus"></i>
+                <span>Tambah Menu</span>
+            </button>
 
             <footer id="merch-brand-footer" class="px-6 mt-auto pt-6 pb-2 text-center">
                 <p class="text-[11px] font-semibold text-slate-400 leading-relaxed">
@@ -1274,6 +1267,16 @@
 
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Menu Lainnya</h4>
             <div class="space-y-2.5">
+                <button type="button" id="btn-settings-menu-merchant-active-orders" onclick="closeModal('modal-account-history'); openMerchantActiveOrdersModal();" class="hidden w-full px-4 py-3.5 rounded-2xl bg-orange-50/80 hover:bg-orange-100/80 border border-orange-200 text-left transition flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <p class="text-sm font-extrabold text-slate-900 leading-tight">Transaksi Aktif</p>
+                            <span id="merch-active-settings-badge" class="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[10px] font-black leading-none">0</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 truncate mt-0.5">Daftar kartu transaksi aktif &amp; laci pesanan</p>
+                    </div>
+                    <i class="fas fa-chevron-right text-xs text-orange-600 shrink-0"></i>
+                </button>
                 <button type="button" id="btn-settings-menu-activity" onclick="closeModal('modal-account-history'); openActivityMenu();" class="w-full px-4 py-3.5 rounded-2xl bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200 text-left transition flex items-center justify-between gap-3">
                     <div class="min-w-0">
                         <p class="text-sm font-extrabold text-slate-900 leading-tight">Aktivitas</p>
@@ -2516,9 +2519,7 @@
     <script>
         window.syncFloatingCsVisibility = function() {
             const csBtn = document.getElementById('btn-cs-float');
-            const merchActions = document.getElementById('merch-floating-actions');
             const merchAddBtn = document.getElementById('btn-merchant-add-menu');
-            const merchActiveBtn = document.getElementById('btn-merchant-active-orders');
             const modalIdsToHideFloat = [
                 'modal-active-detail', 'modal-chat-drawer', 'modal-voice-call',
                 'modal-delivery-proof', 'modal-activity', 'modal-chat-contacts',
@@ -2534,18 +2535,24 @@
             if (csBtn) {
                 csBtn.classList.toggle('hidden', anyOverlayOpen);
             }
-            const merchViewHidden = document.getElementById('view-merchant')?.classList.contains('hidden');
-            const extraHide = !document.getElementById('modal-topup')?.classList.contains('hidden') ||
-                !document.getElementById('modal-account-history')?.classList.contains('hidden') ||
-                !document.getElementById('modal-cs')?.classList.contains('hidden');
-            const hideMerchFloat = Boolean(merchViewHidden || anyOverlayOpen || extraHide);
-            if (merchActions) merchActions.classList.toggle('hidden', hideMerchFloat);
-            if (merchAddBtn) merchAddBtn.classList.toggle('hidden', hideMerchFloat);
-            if (merchActiveBtn) merchActiveBtn.classList.toggle('hidden', hideMerchFloat);
+            if (merchAddBtn) {
+                const merchViewHidden = document.getElementById('view-merchant')?.classList.contains('hidden');
+                const extraHide = !document.getElementById('modal-topup')?.classList.contains('hidden') ||
+                    !document.getElementById('modal-account-history')?.classList.contains('hidden') ||
+                    !document.getElementById('modal-cs')?.classList.contains('hidden');
+                merchAddBtn.classList.toggle('hidden', Boolean(merchViewHidden || anyOverlayOpen || extraHide));
+            }
+        };
+        window.syncMerchantSettingsMenuButton = function() {
+            const btn = document.getElementById('btn-settings-menu-merchant-active-orders');
+            if (btn) btn.classList.toggle('hidden', appState.role !== 'merchant');
         };
         window.openModal = function(id) {
             const el = document.getElementById(id);
             if (el) el.classList.remove('hidden');
+            if (id === 'modal-account-history') {
+                window.syncMerchantSettingsMenuButton();
+            }
             if (id === 'modal-cs') {
                 const csNameEl = document.getElementById('cs-name');
                 const csWaEl = document.getElementById('cs-wa');
@@ -4607,7 +4614,8 @@
                     if (role !== 'merchant' && ownedOrdersSnap) {
                         ownedOrdersSnap.forEach((docSnap) => {
                             const o = docSnap.data();
-                            if (o && ['searching', 'accepted', 'arrived'].includes(o.status)) {
+                            const finishedFood = role === 'passenger' && isFoodOrderService(o) && hasPersistentSeenEvent(`food-finished-${o.trxId}`);
+                            if (o && ['searching', 'accepted', 'arrived'].includes(o.status) && !finishedFood) {
                                 if (!liveActiveOrder || (o.createdAt || 0) >= (liveActiveOrder.createdAt || 0)) {
                                     liveActiveOrder = o;
                                 }
@@ -4641,20 +4649,23 @@
                         syncActiveTransactionLockUI();
                     } else if (appState.activeOrderId && role !== 'merchant') {
                         const directSnap = await getPublicDoc('orders', appState.activeOrderId).get().catch(() => null);
-                        if (directSnap) {
-                            const directOrder = directSnap.exists ? directSnap.data() : null;
-                            if (!directOrder || !['searching', 'accepted', 'arrived'].includes(directOrder.status)) {
-                                if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
-                                if (unsubCalls) { unsubCalls(); unsubCalls = null; }
-                                stopPartnerLiveLocationListener();
-                                currentWatchedCallTrxId = null;
-                                appState.activeOrderId = null;
-                                appState.activeOrderData = null;
-                                document.getElementById('pax-searching-box')?.classList.add('hidden');
-                                document.getElementById('active-order-drawer')?.classList.add('hidden');
-                                closeModal('modal-active-detail');
-                                syncActiveTransactionLockUI();
+                        const directOrder = directSnap && directSnap.exists ? directSnap.data() : null;
+                        const finishedFoodLocal = role === 'passenger' && hasPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                        if ((directSnap && (!directOrder || !['searching', 'accepted', 'arrived'].includes(directOrder.status))) || finishedFoodLocal) {
+                            if (directOrder && role === 'passenger' && isFoodOrderService(directOrder) && ['completed', 'cancelled', 'no_driver'].includes(directOrder.status)) {
+                                markPersistentSeenEvent(`food-finished-${directOrder.trxId || appState.activeOrderId}`);
                             }
+                            if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
+                            if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+                            stopPartnerLiveLocationListener();
+                            currentWatchedCallTrxId = null;
+                            appState.activeOrderId = null;
+                            appState.activeOrderData = null;
+                            document.getElementById('pax-searching-box')?.classList.add('hidden');
+                            document.getElementById('active-order-drawer')?.classList.add('hidden');
+                            closeModal('modal-active-detail');
+                            ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress'].forEach(id => closeModal(id));
+                            syncActiveTransactionLockUI();
                         }
                     }
 
@@ -5034,6 +5045,24 @@
                     const orderId = trxId || (payload && payload.trxId) || appState.activeOrderId || '';
                     const order = await fetchOrderSnapshotSafe(orderId);
                     if (order) {
+                        const paxFinished = appState.role === 'passenger' && isFoodOrderService(order) && (
+                            ['completed', 'cancelled', 'no_driver'].includes(order.status) ||
+                            Boolean(order.foodBuyerConfirmedAt) ||
+                            hasPersistentSeenEvent(`food-finished-${order.trxId || orderId}`)
+                        );
+                        if (paxFinished) {
+                            markPersistentSeenEvent(`food-finished-${order.trxId || orderId}`);
+                            if (appState.activeOrderId === (order.trxId || orderId)) {
+                                appState.activeOrderId = null;
+                                appState.activeOrderData = null;
+                                saveSessionState();
+                            }
+                            ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-active-detail'].forEach(id => closeModal(id));
+                            document.getElementById('active-order-drawer')?.classList.add('hidden');
+                            syncActiveTransactionLockUI();
+                            showDialog('Pesanan Food Selesai', 'Pesanan Food ini telah selesai.', 'info');
+                            return;
+                        }
                         appState.activeOrderId = order.trxId;
                         appState.activeOrderData = order;
                         saveSessionState();
@@ -5748,6 +5777,20 @@
             appState.incomingOrderData = parsed.incomingOrderData || null;
             appState.uiState = parsed.uiState || { activeDetailOpen: false, scrollY: 0 };
             appState.lastSavedAt = parsed.savedAt || 0;
+            if (appState.role === 'passenger' && appState.activeOrderId) {
+                const ord = appState.activeOrderData;
+                const isFood = ord && (Boolean(ord.isFoodOrder) || String(ord.serviceType || '').trim().toLowerCase() === 'food');
+                const finishedLocally = hasPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                if (finishedLocally || (isFood && (['completed', 'cancelled', 'no_driver'].includes(ord.status) || Boolean(ord.foodBuyerConfirmedAt)))) {
+                    markPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                    appState.activeOrderId = null;
+                    appState.activeOrderData = null;
+                    if (appState.uiState) {
+                        appState.uiState.activeDetailOpen = false;
+                        appState.uiState.chatDrawerOpen = false;
+                    }
+                }
+            }
             return true;
         }
 
@@ -5791,9 +5834,19 @@
                     }
                 }
                 if (nativeSess.activeOrderId) {
-                    appState.activeOrderId = nativeSess.activeOrderId;
-                    if (appState.activeOrderData && appState.activeOrderData.trxId === nativeSess.activeOrderId && nativeSess.activeOrderStatus) {
-                        appState.activeOrderData.status = nativeSess.activeOrderStatus;
+                    const isFinishedFood = appState.role === 'passenger' && (
+                        hasPersistentSeenEvent(`food-finished-${nativeSess.activeOrderId}`) ||
+                        (nativeSess.activeOrderStatus === 'completed' && (!appState.activeOrderData || isFoodOrderService(appState.activeOrderData)))
+                    );
+                    if (isFinishedFood) {
+                        markPersistentSeenEvent(`food-finished-${nativeSess.activeOrderId}`);
+                        appState.activeOrderId = null;
+                        appState.activeOrderData = null;
+                    } else {
+                        appState.activeOrderId = nativeSess.activeOrderId;
+                        if (appState.activeOrderData && appState.activeOrderData.trxId === nativeSess.activeOrderId && nativeSess.activeOrderStatus) {
+                            appState.activeOrderData.status = nativeSess.activeOrderStatus;
+                        }
                     }
                 } else if (nativeSess.activeOrderId === '' && appState.activeOrderId && nativeSess.activeOrderStatus === '') {
                     appState.activeOrderId = null;
@@ -6699,10 +6752,23 @@
             if (!recentlySaved) syncAccountTelemetryToAdmin(true);
             if (appState.activeOrderId && appState.activeOrderData) {
                 const actOrd = appState.activeOrderData;
-                if (actOrd.status === 'searching') {
+                const isFinishedFoodOnOpen = isFoodOrderService(actOrd) && (
+                    ['completed', 'cancelled', 'no_driver'].includes(actOrd.status) ||
+                    Boolean(actOrd.foodBuyerConfirmedAt) ||
+                    hasPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`)
+                );
+                if (isFinishedFoodOnOpen) {
+                    markPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`);
+                    appState.activeOrderId = null;
+                    appState.activeOrderData = null;
+                    saveSessionState();
+                    document.getElementById('pax-searching-box')?.classList.add('hidden');
+                    document.getElementById('active-order-drawer')?.classList.add('hidden');
+                    ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-active-detail'].forEach(id => closeModal(id));
+                } else if (actOrd.status === 'searching') {
                     document.getElementById('pax-searching-box').classList.remove('hidden');
                     startPassengerOfferWatchdog(actOrd);
-                } else if (['accepted', 'arrived'].includes(actOrd.status) || (isFoodOrderService(actOrd) && actOrd.status === 'completed' && !actOrd.foodBuyerConfirmedAt)) {
+                } else if (['accepted', 'arrived'].includes(actOrd.status)) {
                     updateActiveDrawerUI(actOrd);
                     startGlobalActiveChatNotificationListener(appState.activeOrderId);
                     listenIncomingCalls(appState.activeOrderId);
@@ -6729,7 +6795,7 @@
                     let found = null;
                     snap.forEach((docSnap) => {
                         const o = docSnap.data();
-                        if (o && (['searching', 'accepted', 'arrived'].includes(o.status) || (isFoodOrderService(o) && o.status === 'completed' && !o.foodBuyerConfirmedAt))) {
+                        if (o && ['searching', 'accepted', 'arrived'].includes(o.status) && !hasPersistentSeenEvent(`food-finished-${o.trxId}`)) {
                             found = o;
                         }
                     });
@@ -6762,7 +6828,7 @@
             if (!appState.activeOrderId) return false;
             const o = appState.activeOrderData;
             const st = o?.status;
-            if (o && isFoodOrderService(o) && st === 'completed' && !o.foodBuyerConfirmedAt && appState.role === 'passenger') {
+            if (o && isFoodOrderService(o) && st === 'completed' && !o.foodBuyerConfirmedAt && !hasPersistentSeenEvent(`food-finished-${o.trxId || appState.activeOrderId}`) && appState.role === 'passenger') {
                 return true;
             }
             return !st || ['searching', 'accepted', 'arrived'].includes(st);
@@ -7500,7 +7566,7 @@
                         advanceOrderToNextDriver({ ...order, status: 'searching' }, { forceRestartLoop: true }).catch(() => {});
                         return;
                     }
-                    if (isFood && order.status === 'completed' && !order.foodBuyerConfirmedAt) {
+                    if (isFood && order.status === 'completed' && !order.foodBuyerConfirmedAt && !hasPersistentSeenEvent(`food-finished-${order.trxId}`)) {
                         stopPassengerOfferWatchdog();
                         if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
                         document.getElementById('pax-searching-box')?.classList.add('hidden');
@@ -7595,6 +7661,7 @@
             document.getElementById('prof-name').innerText = appState.userData.name || 'Penumpang';
             document.getElementById('prof-sub').innerText = `ID: ${appState.userData.id} • Server ${getActiveAccountServer()}`;
             if (typeof window.refreshBackgroundBatteryStatusUI === 'function') window.refreshBackgroundBatteryStatusUI();
+            if (typeof window.syncMerchantSettingsMenuButton === 'function') window.syncMerchantSettingsMenuButton();
             openModal('modal-account-history');
         };
 
@@ -9649,6 +9716,7 @@
             document.getElementById('prof-name').innerText = `${appState.userData.name} (${appState.userData.plat})`;
             document.getElementById('prof-sub').innerText = `ID: ${appState.userData.id} • Server ${getActiveAccountServer()}`;
             if (typeof window.refreshBackgroundBatteryStatusUI === 'function') window.refreshBackgroundBatteryStatusUI();
+            if (typeof window.syncMerchantSettingsMenuButton === 'function') window.syncMerchantSettingsMenuButton();
             openModal('modal-account-history');
         };
 
@@ -13972,26 +14040,38 @@
 
         window.finishCompletedFoodOrder = async () => {
             const o = appState.activeOrderData;
-            if (!o || !o.trxId) return closeModal('modal-food-progress');
-            try {
-                await writeOrderDocFast(o.trxId, {
-                    foodBuyerConfirmedAt: Date.now(),
-                    status: 'completed'
-                }, true, 5500);
-            } catch (_) {}
-            closeModal('modal-food-progress');
+            const trxId = o?.trxId || appState.activeOrderId || '';
+            if (trxId) markPersistentSeenEvent(`food-finished-${trxId}`);
+            ['modal-food-progress', 'modal-food-qris', 'modal-food-driver-found', 'modal-active-detail'].forEach(id => closeModal(id));
             document.getElementById('active-order-drawer')?.classList.add('hidden');
-            closeModal('modal-active-detail');
+            document.getElementById('pax-searching-box')?.classList.add('hidden');
             appState.activeOrderId = null;
             appState.activeOrderData = null;
+            if (appState.uiState) {
+                appState.uiState.activeDetailOpen = false;
+                appState.uiState.chatDrawerOpen = false;
+            }
             saveSessionState();
             syncActiveTransactionLockUI();
             if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+            if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
+            if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+            if (trxId) clearNativeOrderNotificationSafe(trxId);
+            if (trxId) {
+                writeOrderDocFast(trxId, {
+                    foodBuyerConfirmedAt: Date.now(),
+                    status: 'completed'
+                }, true, 5500).catch(() => {});
+            }
             showDialog('Pesanan Selesai', 'Terima kasih telah memesan melalui Gageh Food Surian!', 'info');
         };
 
         function syncPassengerFoodModalForOrder(order, justAccepted = false) {
             if (!order || !isFoodOrderService(order) || appState.role !== 'passenger') return;
+            if (order.foodBuyerConfirmedAt || hasPersistentSeenEvent(`food-finished-${order.trxId}`) || ['cancelled', 'no_driver'].includes(order.status)) {
+                ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress'].forEach(id => closeModal(id));
+                return;
+            }
             if (order.status === 'searching' || !order.driverId) return;
             const fs = String(order.foodStatus || 'waiting_payment');
             const roundKey = `${order.trxId}_r${order.offerRound || 0}_${order.driverId}`;
@@ -14490,6 +14570,7 @@
             document.getElementById('prof-name').innerText = `${u.merchantName || u.name} (${u.ownerName || '-'})`;
             document.getElementById('prof-sub').innerText = `ID: ${u.id} • ${u.bankName ? `${u.bankName} ${u.bankAccountNumber || ''}` : 'Server ' + getActiveAccountServer()}`;
             if (typeof window.refreshBackgroundBatteryStatusUI === 'function') window.refreshBackgroundBatteryStatusUI();
+            if (typeof window.syncMerchantSettingsMenuButton === 'function') window.syncMerchantSettingsMenuButton();
             openModal('modal-account-history');
         };
 
@@ -14791,12 +14872,12 @@
         function renderMerchantActiveOrders() {
             const sec = document.getElementById('merch-active-orders-section');
             const listEl = document.getElementById('merch-active-orders-list');
-            const fabBadge = document.getElementById('merch-active-orders-fab-badge');
+            const settingsBadge = document.getElementById('merch-active-settings-badge');
             const activeList = getMerchantActiveOrdersList();
 
-            if (fabBadge) {
-                fabBadge.innerText = String(activeList.length);
-                fabBadge.classList.toggle('animate-pulse', activeList.length > 0);
+            if (settingsBadge) {
+                settingsBadge.innerText = String(activeList.length);
+                settingsBadge.classList.toggle('animate-pulse', activeList.length > 0);
             }
 
             if (sec && listEl) {
