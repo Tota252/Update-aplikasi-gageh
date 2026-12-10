@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         val currentTag = lastCapturedNotifTag.ifBlank {
             intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_TAG).orEmpty()
         }
-        if (!currentTag.startsWith("call-") && !viewModel.uiState.value.isInVoiceCall) {
+        if (!viewModel.uiState.value.isInVoiceCall) {
             GagehNotificationEngine.stopRinging(this)
         }
         lastCapturedNotifTag = ""

@@ -277,6 +277,7 @@ object FcmTokenManager {
     private const val TOPIC_ALL = "gageh_all"
     private const val TOPIC_DRIVERS = "gageh_drivers"
     private const val TOPIC_PASSENGERS = "gageh_passengers"
+    private const val TOPIC_MERCHANTS = "gageh_merchants"
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -470,7 +471,11 @@ object FcmTokenManager {
             return
         }
 
-        val col = if (session.role.trim().lowercase() == "driver") "drivers" else "passengers"
+        val col = when (session.role.trim().lowercase()) {
+            "driver" -> "drivers"
+            "merchant" -> "merchants"
+            else -> "passengers"
+        }
         val signature = "${session.role}|${session.userId}|$token"
         val alreadySynced = prefs(appCtx).getString(KEY_SYNCED_SIGNATURE, "").orEmpty() == signature
         if (!forceSync && alreadySynced) {
@@ -515,14 +520,22 @@ object FcmTokenManager {
                 "driver" -> {
                     fm.subscribeToTopic(TOPIC_DRIVERS)
                     fm.unsubscribeFromTopic(TOPIC_PASSENGERS)
+                    fm.unsubscribeFromTopic(TOPIC_MERCHANTS)
+                }
+                "merchant" -> {
+                    fm.subscribeToTopic(TOPIC_MERCHANTS)
+                    fm.unsubscribeFromTopic(TOPIC_DRIVERS)
+                    fm.unsubscribeFromTopic(TOPIC_PASSENGERS)
                 }
                 "passenger" -> {
                     fm.subscribeToTopic(TOPIC_PASSENGERS)
                     fm.unsubscribeFromTopic(TOPIC_DRIVERS)
+                    fm.unsubscribeFromTopic(TOPIC_MERCHANTS)
                 }
                 else -> {
                     fm.unsubscribeFromTopic(TOPIC_DRIVERS)
                     fm.unsubscribeFromTopic(TOPIC_PASSENGERS)
+                    fm.unsubscribeFromTopic(TOPIC_MERCHANTS)
                 }
             }
             prefs(appCtx).edit().putString(KEY_TOPIC_SIGNATURE, desiredSig).apply()
@@ -607,6 +620,10 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 typeLower.contains("call") -> "fcm-call-${trxId.ifBlank { nowMs.toString() }}"
                 typeLower == "chat" -> "fcm-chat-${trxId.ifBlank { nowMs.toString() }}-$nowMs"
                 typeLower == "broadcast" || typeLower == "admin" -> "fcm-broadcast-$nowMs"
+                typeLower == "food_merchant_order" || typeLower == "merchant_order" ->
+                    "merch-order-${trxId.ifBlank { nowMs.toString() }}"
+                typeLower == "order_incoming" || typeLower == "incoming_order" || typeLower == "food_incoming" ->
+                    "inc-${trxId.ifBlank { nowMs.toString() }}"
                 typeLower.contains("order") -> "fcm-order-${trxId.ifBlank { nowMs.toString() }}-$typeLower-$nowMs"
                 else -> "fcm-info-$nowMs"
             }

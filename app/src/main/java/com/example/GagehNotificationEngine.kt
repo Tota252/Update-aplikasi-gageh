@@ -294,6 +294,7 @@ object GagehNotificationEngine {
             payloadJson = payloadJson
         )
 
+        val nonDismissibleOrder = isNonDismissibleOrderNotification(cleanTag, type)
         val longRing = isLongRingNotification(cleanTag, type)
         val channelId = resolveChannelId(cleanTag, urgent, type)
         val category = when (channelId) {
@@ -308,22 +309,22 @@ object GagehNotificationEngine {
             .setContentTitle(title.ifBlank { appCtx.getString(R.string.app_name) })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setOngoing(false)
-            .setAutoCancel(true)
+            .setOngoing(nonDismissibleOrder)
+            .setAutoCancel(!nonDismissibleOrder)
             .setOnlyAlertOnce(false)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
             .setContentIntent(pendingIntent)
-            .setPriority(if (longRing || urgent) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (longRing || urgent || nonDismissibleOrder) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
             .setCategory(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).apply {
-                if (longRing || urgent) {
+                if (longRing || urgent || nonDismissibleOrder) {
                     setFullScreenIntent(pendingIntent, true)
                 }
             }
 
-        if (longRing) {
+        if (longRing && !nonDismissibleOrder) {
             val stopIntent = Intent(appCtx, GagehStopRingingReceiver::class.java)
             val stopPendingIntent = PendingIntent.getBroadcast(
                 appCtx,
@@ -335,34 +336,40 @@ object GagehNotificationEngine {
         }
 
         val notification = builder.build().apply {
-            if (longRing && !SessionPrefs.isAppForeground) {
+            if (nonDismissibleOrder) {
+                flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR or Notification.FLAG_INSISTENT
+            } else if (longRing && !SessionPrefs.isAppForeground) {
                 flags = flags or Notification.FLAG_INSISTENT
             }
         }
 
         return try {
-            if ((longRing || urgent) && !SessionPrefs.isAppForeground) {
+            if ((longRing || urgent || nonDismissibleOrder) && !SessionPrefs.isAppForeground) {
                 wakeScreenBriefly(appCtx)
+            }
+            if (nonDismissibleOrder) {
+                SessionPrefs.addOngoingOrderTag(appCtx, cleanTag)
             }
             NotificationManagerCompat.from(appCtx).notify(notifId, notification)
             noteSystemNotificationPlayed()
             if (longRing && !SessionPrefs.isAppForeground) {
                 val lowerTag = cleanTag.lowercase()
-                val ringKind = if (lowerTag.startsWith("call-") ||
-                    lowerTag.startsWith("fcm-call-") ||
-                    lowerTag.contains("incoming-call") ||
-                    type.equals("call", ignoreCase = true) ||
-                    type.equals("incoming_call", ignoreCase = true)
-                ) {
-                    "call"
-                } else {
-                    "order"
+                val ringKind = when {
+                    lowerTag.startsWith("call-") ||
+                        lowerTag.startsWith("fcm-call-") ||
+                        lowerTag.contains("incoming-call") ||
+                        type.equals("call", ignoreCase = true) ||
+                        type.equals("incoming_call", ignoreCase = true) -> "call"
+                    lowerTag.startsWith("chat-") ||
+                        lowerTag.startsWith("fcm-chat-") ||
+                        type.equals("chat", ignoreCase = true) -> "chat"
+                    else -> "order"
                 }
                 scheduleRingFallback(
                     context = appCtx,
                     kind = ringKind,
-                    delayMs = 1_800L,
-                    maxDurationMs = 30_000L
+                    delayMs = 1_500L,
+                    maxDurationMs = 0L
                 )
             }
             true
@@ -375,9 +382,47 @@ object GagehNotificationEngine {
 
     fun cancel(context: Context, tag: String) {
         if (tag.isBlank()) return
+        val appCtx = context.applicationContext
+        SessionPrefs.removeOngoingOrderTag(appCtx, tag)
         runCatching {
-            NotificationManagerCompat.from(context.applicationContext).cancel(resolveNotificationId(tag))
+            NotificationManagerCompat.from(appCtx).cancel(resolveNotificationId(tag))
         }
+    }
+
+    fun cancelOrderNotification(context: Context, trxIdOrTag: String) {
+        val clean = trxIdOrTag.trim()
+        if (clean.isBlank()) return
+        val appCtx = context.applicationContext
+        val tracked = SessionPrefs.getOngoingOrderTags(appCtx)
+        var removedAny = false
+        for (tag in tracked) {
+            if (tag == clean ||
+                tag.contains(clean, ignoreCase = true)
+            ) {
+                cancel(appCtx, tag)
+                removedAny = true
+            }
+        }
+        cancel(appCtx, clean)
+        cancel(appCtx, "inc-$clean")
+        cancel(appCtx, "fcm-inc-$clean")
+        cancel(appCtx, "merch-order-$clean")
+        cancel(appCtx, "fcm-merch-order-$clean")
+        if (removedAny || SessionPrefs.getOngoingOrderTags(appCtx).isEmpty()) {
+            stopRinging(appCtx)
+        }
+    }
+
+    fun clearIncomingOrderNotifications(context: Context) {
+        val appCtx = context.applicationContext
+        val tracked = SessionPrefs.getOngoingOrderTags(appCtx)
+        for (tag in tracked) {
+            runCatching {
+                NotificationManagerCompat.from(appCtx).cancel(resolveNotificationId(tag))
+            }
+        }
+        SessionPrefs.clearOngoingOrderTags(appCtx)
+        stopRinging(appCtx)
     }
 
     // ------------------------------------------------------------------------
@@ -802,16 +847,25 @@ object GagehNotificationEngine {
     internal fun buildBackgroundServiceNotification(context: Context, session: BackgroundSession): Notification {
         ensureChannels(context)
         val statusLower = session.activeOrderStatus.trim().lowercase()
+        val roleLower = session.role.trim().lowercase()
         val (title, desc) = when {
-            session.role.trim().lowercase() == "driver" && session.hasActiveTransaction -> {
+            roleLower == "driver" && session.hasActiveTransaction -> {
                 context.getString(R.string.bg_service_title_driver_active) to
                     context.getString(R.string.bg_service_desc_driver_active)
             }
-            session.role.trim().lowercase() == "driver" -> {
+            roleLower == "driver" -> {
                 context.getString(R.string.bg_service_title_driver_online) to
                     context.getString(R.string.bg_service_desc_driver)
             }
-            session.role.trim().lowercase() == "passenger" && (statusLower == "searching" || statusLower.isBlank()) -> {
+            roleLower == "merchant" && session.hasActiveTransaction -> {
+                context.getString(R.string.bg_service_title_merchant_active) to
+                    context.getString(R.string.bg_service_desc_merchant_active)
+            }
+            roleLower == "merchant" -> {
+                context.getString(R.string.bg_service_title_merchant_online) to
+                    context.getString(R.string.bg_service_desc_merchant)
+            }
+            roleLower == "passenger" && (statusLower == "searching" || statusLower.isBlank()) -> {
                 context.getString(R.string.bg_service_title_passenger_search) to
                     context.getString(R.string.bg_service_desc_passenger_search)
             }
@@ -944,7 +998,7 @@ object GagehNotificationEngine {
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable = null
 
-        val lockDuration = if (maxDurationMs > 0L) maxDurationMs + 4_000L else 60_000L
+        val lockDuration = if (maxDurationMs > 0L) maxDurationMs + 4_000L else 30 * 60 * 1000L
         runCatching {
             val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (ringingWakeLock == null) {
@@ -969,7 +1023,11 @@ object GagehNotificationEngine {
                 val ringVol = am?.getStreamVolume(AudioManager.STREAM_RING) ?: 1
                 val notifVol = am?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 1
                 if (ringerMode == AudioManager.RINGER_MODE_NORMAL && (ringVol > 0 || notifVol > 0)) {
-                    val rawRes = if (kind == "order") R.raw.notif_order else R.raw.ring_call
+                    val rawRes = when (kind) {
+                        "order" -> R.raw.notif_order
+                        "chat" -> R.raw.notif_chat
+                        else -> R.raw.ring_call
+                    }
                     playRawResourceOnStream(appCtx, rawRes, looping = true, attrs = ringAudioAttributes)
                 }
             }
@@ -1061,16 +1119,35 @@ object GagehNotificationEngine {
     private fun rawSoundUri(context: Context, resId: Int): Uri =
         Uri.parse("android.resource://${context.packageName}/$resId")
 
+    private fun isNonDismissibleOrderNotification(tag: String, notifType: String = ""): Boolean {
+        val lower = tag.trim().lowercase()
+        val typeLower = notifType.trim().lowercase()
+        return typeLower == "order_new" ||
+            typeLower == "order_incoming" ||
+            typeLower == "incoming_order" ||
+            typeLower == "food_incoming" ||
+            typeLower == "food_merchant_order" ||
+            typeLower == "merchant_order" ||
+            lower.startsWith("inc-") ||
+            lower.startsWith("fcm-inc-") ||
+            lower.startsWith("merch-order-") ||
+            lower.startsWith("fcm-merch-order-")
+    }
+
     private fun isLongRingNotification(tag: String, notifType: String = ""): Boolean {
         val lower = tag.lowercase()
         val typeLower = notifType.lowercase()
-        return lower.startsWith("call-") ||
+        return isNonDismissibleOrderNotification(tag, notifType) ||
+            lower.startsWith("call-") ||
+            lower.startsWith("fcm-call-") ||
             lower.contains("incoming-call") ||
             typeLower.contains("call") ||
-            lower.startsWith("inc-") ||
-            typeLower == "order_new" ||
-            typeLower == "order_incoming" ||
-            typeLower == "incoming_order" ||
+            lower.startsWith("chat-") ||
+            lower.startsWith("fcm-chat-") ||
+            typeLower == "chat" ||
+            lower.startsWith("pax-found-") ||
+            lower.startsWith("pax-order-found-") ||
+            typeLower == "order_found" ||
             typeLower == "order_arrived" ||
             (lower.startsWith("pax-status-") && lower.endsWith("-arrived"))
     }
@@ -1079,11 +1156,13 @@ object GagehNotificationEngine {
         val lower = tag.lowercase()
         val typeLower = notifType.lowercase()
         return when {
-            lower.startsWith("call-") || lower.contains("incoming-call") || typeLower.contains("call") -> CHANNEL_CALL
-            lower.startsWith("chat-") || typeLower == "chat" -> CHANNEL_CHAT
-            urgent || typeLower.contains("order") || typeLower == "broadcast" || typeLower == "admin" ||
-                lower.startsWith("inc-") || lower.startsWith("pax-") ||
-                lower.startsWith("drv-") || lower.startsWith("topup-") || lower.startsWith("admin-") ||
+            lower.startsWith("call-") || lower.startsWith("fcm-call-") || lower.contains("incoming-call") || typeLower.contains("call") -> CHANNEL_CALL
+            lower.startsWith("chat-") || lower.startsWith("fcm-chat-") || typeLower == "chat" -> CHANNEL_CHAT
+            urgent || typeLower.contains("order") || typeLower.contains("food") || typeLower == "broadcast" || typeLower == "admin" ||
+                lower.startsWith("inc-") || lower.startsWith("fcm-inc-") ||
+                lower.startsWith("merch-order-") || lower.startsWith("fcm-merch-order-") ||
+                lower.startsWith("pax-") ||
+                lower.startsWith("drv-") || lower.startsWith("merch-") || lower.startsWith("topup-") || lower.startsWith("admin-") ||
                 lower.startsWith("acct-") || lower.startsWith("ota-") ||
                 lower.startsWith("gageh-surian-test") -> CHANNEL_ORDER
             else -> CHANNEL_CHAT
@@ -1092,9 +1171,14 @@ object GagehNotificationEngine {
 
     private fun extractTrxIdFromTag(tag: String, payloadJson: String = ""): String {
         val fromTag = when {
-            tag.startsWith("inc-") -> tag.removePrefix("inc-").substringBeforeLast('-', "")
+            tag.startsWith("inc-") -> tag.removePrefix("inc-").substringBeforeLast('-', tag.removePrefix("inc-"))
+            tag.startsWith("fcm-inc-") -> tag.removePrefix("fcm-inc-").substringBeforeLast('-', tag.removePrefix("fcm-inc-"))
+            tag.startsWith("merch-order-") -> tag.removePrefix("merch-order-").substringBeforeLast('-', tag.removePrefix("merch-order-"))
+            tag.startsWith("fcm-merch-order-") -> tag.removePrefix("fcm-merch-order-").substringBeforeLast('-', tag.removePrefix("fcm-merch-order-"))
             tag.startsWith("call-") -> tag.removePrefix("call-").substringBefore('_', "")
+            tag.startsWith("fcm-call-") -> tag.removePrefix("fcm-call-").substringBefore('_', "")
             tag.startsWith("chat-") -> tag.removePrefix("chat-").substringBefore('-', "")
+            tag.startsWith("fcm-chat-") -> tag.removePrefix("fcm-chat-").substringBefore('-', "")
             tag.startsWith("pax-status-") -> tag.removePrefix("pax-status-").substringBeforeLast('-', "")
             tag.startsWith("pax-cancel-") -> tag.removePrefix("pax-cancel-")
             tag.startsWith("pax-nodrv-") -> tag.removePrefix("pax-nodrv-")

@@ -205,6 +205,19 @@ object BackgroundFirestorePoller {
                     p1?.await()
                     p2?.await()
                     p3.await()
+                } else if (roleLower == "merchant") {
+                    val p1 = if (shouldPollProfile || !session.isOnline) {
+                        lastProfilePollMs = nowMs
+                        async(Dispatchers.IO) { pollMerchantProfile(appCtx, session, token) }
+                    } else null
+                    val p2 = if (shouldPollTopups) {
+                        lastDriverTopupPollMs = nowMs
+                        async(Dispatchers.IO) { pollMerchantTopups(appCtx, session, token) }
+                    } else null
+                    val p3 = async(Dispatchers.IO) { pollMerchantOrders(appCtx, session, token) }
+                    p1?.await()
+                    p2?.await()
+                    p3.await()
                 } else if (roleLower == "passenger") {
                     val p1 = if (shouldPollProfile) {
                         lastProfilePollMs = nowMs
@@ -236,7 +249,9 @@ object BackgroundFirestorePoller {
             val postPollSession = SessionPrefs.getSession(appCtx)
             val summary = buildString {
                 append(roleLower.ifBlank { "?" })
-                if (roleLower == "driver") append(if (postPollSession.isOnline) "(online)" else "(offline)")
+                if (roleLower == "driver" || roleLower == "merchant") {
+                    append(if (postPollSession.isOnline) "(online)" else "(offline)")
+                }
                 if (lastOrderPollNote.isNotBlank()) append(" $lastOrderPollNote")
                 if (token.isNullOrBlank()) append(" auth=${lastAuthError.ifBlank { "none" }}")
                 if (lastQueryError.isNotBlank()) append(" err=$lastQueryError")
@@ -482,6 +497,7 @@ object BackgroundFirestorePoller {
         val targetRole = readString(fields, "targetRole").ifBlank { readString(fields, "role") }.trim().lowercase()
         if (targetRole == "passenger" && session.role != "passenger") return
         if (targetRole == "driver" && session.role != "driver") return
+        if (targetRole == "merchant" && session.role != "merchant") return
 
         val forceUpdateFlag = readBoolean(fields, "forceUpdate") ||
             readBoolean(fields, "requireUpdate") ||
@@ -544,9 +560,10 @@ object BackgroundFirestorePoller {
             }
             val isExplicitTarget = targetIds.contains(session.userId)
             val matchesRole = when (targetType) {
-                "all" -> session.role.trim().lowercase() == "driver" || session.role.trim().lowercase() == "passenger"
+                "all" -> session.role.trim().lowercase() in listOf("driver", "passenger", "merchant")
                 "all_drivers", "driver" -> session.role.trim().lowercase() == "driver"
                 "all_passengers", "passenger" -> session.role.trim().lowercase() == "passenger"
+                "all_merchants", "merchant" -> session.role.trim().lowercase() == "merchant"
                 "selected", "single_passenger", "checklist", "account" -> isExplicitTarget
                 else -> false
             }
@@ -668,6 +685,216 @@ object BackgroundFirestorePoller {
         }
     }
 
+    private fun pollMerchantProfile(context: Context, session: BackgroundSession, token: String?) {
+        val doc = fetchDocument(context, "merchants/${session.userId}", token) ?: return
+        val fields = doc.optJSONObject("fields") ?: return
+
+        val statusLower = readString(fields, "status").trim().lowercase()
+        val serverUpper = readString(fields, "server").trim().uppercase()
+        val suspended = readBoolean(fields, "suspended") ||
+            readBoolean(fields, "isSuspended") ||
+            readBoolean(fields, "suspendedByAdmin") ||
+            statusLower == "suspended" ||
+            statusLower == "suspend" ||
+            serverUpper == "SUSPEND"
+        if (suspended) {
+            if (session.isOnline) {
+                SessionPrefs.updateTrackedOnline(context, false)
+            }
+            val reason = readString(fields, "suspendReason").ifBlank {
+                readString(fields, "suspendedReason").ifBlank {
+                    "Akun merchant Anda ditangguhkan sementara oleh Admin Kontrol sampai diberhentikan oleh admin."
+                }
+            }
+            val suspendedAt = readLong(fields, "suspendedAt", 0L)
+            val suspendKey = "acct-suspend-${session.userId}-$suspendedAt"
+            if (SessionPrefs.markEventSeen(context, suspendKey) && !SessionPrefs.isAppForeground) {
+                GagehNotificationEngine.notify(
+                    context,
+                    "Akun Merchant Disuspend",
+                    "$reason Hubungi Customer Service di pojok kanan bawah.",
+                    suspendKey,
+                    true
+                )
+            }
+            return
+        }
+
+        val deleted = readBoolean(fields, "deletedByAdmin") || statusLower == "deleted"
+        if (deleted) {
+            val eventKey = "acct-deleted-${session.userId}"
+            if (SessionPrefs.markEventSeen(context, eventKey) && !SessionPrefs.isAppForeground) {
+                GagehNotificationEngine.notify(
+                    context,
+                    "Akun Dinonaktifkan",
+                    "Akun Mitra Merchant ini telah dinonaktifkan oleh Admin Kontrol.",
+                    eventKey,
+                    true
+                )
+            }
+            SessionPrefs.clearSession(context)
+            GagehNotificationEngine.cancelAllBackground(context)
+            return
+        }
+
+        val remoteOnline = readBoolean(fields, "isOnline")
+        if (remoteOnline != session.isOnline) {
+            SessionPrefs.updateTrackedOnline(context, remoteOnline)
+        }
+
+        val nextBalance = readLong(fields, "balance", session.driverBalance)
+        val prevKnown = SessionPrefs.getKnownDriverBalance(context, session.userId)
+        if (prevKnown >= 0L && nextBalance > prevKnown) {
+            val diff = nextBalance - prevKnown
+            val eventKey = "merch-bal-${session.userId}-${prevKnown}-to-$nextBalance"
+            if (SessionPrefs.markEventSeen(context, eventKey) && !SessionPrefs.isAppForeground) {
+                GagehNotificationEngine.notify(
+                    context,
+                    "Saldo Merchant Bertambah!",
+                    "Saldo Merchant Anda bertambah Rp ${formatRupiah(diff)}. Total saldo sekarang: Rp ${formatRupiah(nextBalance)}.",
+                    eventKey,
+                    false
+                )
+            }
+        }
+        if (nextBalance >= 0L) {
+            SessionPrefs.updateTrackedBalance(context, session.userId, nextBalance)
+        }
+
+        if (remoteOnline || session.activeOrderId.isNotBlank()) {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastDriverHeartbeatMs >= 60_000L) {
+                lastDriverHeartbeatMs = nowMs
+                val patchBody = JSONObject().apply {
+                    put("fields", JSONObject().apply {
+                        put("lastSeen", JSONObject().put("integerValue", nowMs.toString()))
+                    })
+                }.toString()
+                executePatch(
+                    context,
+                    "$FIRESTORE_BASE/merchants/${session.userId}?updateMask.fieldPaths=lastSeen",
+                    patchBody,
+                    token
+                )
+            }
+        }
+    }
+
+    private fun pollMerchantTopups(context: Context, session: BackgroundSession, token: String?) {
+        val docs = runSingleFieldQuery(context, "topups", "merchantId", session.userId, token, limit = 10)
+            ?: runSingleFieldQuery(context, "topups", "driverId", session.userId, token, limit = 10)
+            ?: return
+        for (doc in docs) {
+            val fields = doc.optJSONObject("fields") ?: continue
+            val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+            val status = readString(fields, "status")
+            val amount = readLong(fields, "amount", 0L)
+            val bankTarget = readString(fields, "bankTarget")
+            val createdAt = readLong(fields, "createdAt", 0L)
+            if (trxId.isBlank() || status.isBlank()) continue
+
+            val prev = SessionPrefs.getTopupStatus(context, trxId)
+            SessionPrefs.setTopupStatus(context, trxId, status)
+            val payload = JSONObject().apply {
+                put("trxId", trxId)
+                put("merchantId", session.userId)
+                put("accountRole", "merchant")
+                put("amount", amount)
+                put("bankTarget", bankTarget)
+                put("status", status)
+                put("createdAt", createdAt)
+            }.toString()
+            val recentPendingTransition = prev == "pending" ||
+                (prev == null && createdAt > 0L && (System.currentTimeMillis() - createdAt) < 12L * 3600_000L)
+            if (recentPendingTransition && status == "approved") {
+                val key = "topup-ok-$trxId"
+                if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
+                    GagehNotificationEngine.notify(
+                        context,
+                        "Top Up Merchant Disetujui!",
+                        "Permintaan Top Up sebesar Rp ${formatRupiah(amount)} (TRX: $trxId) telah masuk ke saldo Merchant Anda.",
+                        key,
+                        false,
+                        payload
+                    )
+                }
+            } else if (recentPendingTransition && status == "rejected") {
+                val key = "topup-rej-$trxId"
+                if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
+                    GagehNotificationEngine.notify(
+                        context,
+                        "Top Up Merchant Ditolak",
+                        "Permintaan Top Up sebesar Rp ${formatRupiah(amount)} (TRX: $trxId) ditolak oleh Admin Kontrol.",
+                        key,
+                        true,
+                        payload
+                    )
+                }
+            }
+        }
+    }
+
+    private fun pollMerchantOrders(context: Context, session: BackgroundSession, token: String?) {
+        val docs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 25)
+        if (docs == null) {
+            lastOrderPollNote = "merch_query_failed"
+            return
+        }
+        var activeMerchOrderId = ""
+        var activeMerchOrderStatus = ""
+        var newVerifiedCount = 0
+        for (doc in docs) {
+            val fields = doc.optJSONObject("fields") ?: continue
+            val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+            if (trxId.isBlank()) continue
+            val status = readString(fields, "status")
+            val foodStatus = readString(fields, "foodStatus")
+
+            if (status == "cancelled" || status == "completed" ||
+                foodStatus == "handed_to_courier" || foodStatus == "arrived" || foodStatus == "completed"
+            ) {
+                GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                continue
+            }
+
+            if (foodStatus == "admin_approved_preparing") {
+                newVerifiedCount++
+                activeMerchOrderId = trxId
+                activeMerchOrderStatus = "accepted"
+                val foodSubtotal = readLong(fields, "foodSubtotal", 0L)
+                val paxName = readString(fields, "paxName").ifBlank { "Pembeli" }
+                val notifTag = "merch-order-$trxId"
+                if (SessionPrefs.markEventSeen(context, notifTag) && !SessionPrefs.isAppForeground) {
+                    val merchPayload = JSONObject().apply {
+                        put("trxId", trxId)
+                        put("serviceType", "Food")
+                        put("merchantId", session.userId)
+                        put("foodSubtotal", foodSubtotal)
+                        put("foodStatus", foodStatus)
+                        put("paxName", paxName)
+                    }.toString()
+                    GagehNotificationEngine.notify(
+                        context,
+                        "Pesanan Food Masuk! Rp ${formatRupiah(foodSubtotal)}",
+                        "Pembayaran $paxName (TRX: $trxId) sudah diverifikasi Admin. Ketuk untuk segera siapkan pesanan!",
+                        notifTag,
+                        true,
+                        merchPayload,
+                        type = "food_merchant_order"
+                    )
+                }
+            } else if (foodStatus == "merchant_preparing") {
+                GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                if (activeMerchOrderId.isBlank()) {
+                    activeMerchOrderId = trxId
+                    activeMerchOrderStatus = "accepted"
+                }
+            }
+        }
+        SessionPrefs.updateTrackedOrder(context, activeMerchOrderId, activeMerchOrderStatus)
+        lastOrderPollNote = "merch_ready=$newVerifiedCount active=$activeMerchOrderId"
+    }
+
     private fun pollDriverOrders(context: Context, session: BackgroundSession, token: String?) {
         val fgExitMs = SessionPrefs.getLastForegroundExitMs(context).let {
             if (it > 0L) it else fallbackBaselineMs
@@ -740,6 +967,9 @@ object BackgroundFirestorePoller {
         }
 
         val refreshedSession = SessionPrefs.getSession(context)
+        if (currentActiveId.isNotBlank()) {
+            GagehNotificationEngine.cancelOrderNotification(context, currentActiveId)
+        }
         if (currentActiveId.isBlank() && refreshedSession.activeOrderId.isBlank()) {
             val searchingDocs = runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 30)
                 ?: runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 50)
@@ -747,6 +977,7 @@ object BackgroundFirestorePoller {
                 lastOrderPollNote = "query_failed"
                 return
             }
+            val activeSearchingTrxIds = mutableSetOf<String>()
             var searchingMatches = 0
             for (doc in searchingDocs) {
                 val fields = doc.optJSONObject("fields") ?: continue
@@ -757,6 +988,7 @@ object BackgroundFirestorePoller {
                 searchingMatches++
 
                 val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                activeSearchingTrxIds.add(trxId)
                 val offerSentAt = readLong(fields, "offerSentAt", 0L)
                 val serviceType = readString(fields, "serviceType").uppercase().ifBlank { "BIKE" }
                 val fare = readLong(fields, "fare", 0L)
@@ -773,8 +1005,14 @@ object BackgroundFirestorePoller {
                         eventKey,
                         true,
                         orderPayload,
-                        type = "order_incoming"
+                        type = if (serviceType == "FOOD") "food_incoming" else "order_incoming"
                     )
+                }
+            }
+            for (trackedTag in SessionPrefs.getOngoingOrderTags(context)) {
+                val isForSearching = activeSearchingTrxIds.any { id -> trackedTag.contains(id, ignoreCase = true) }
+                if (!isForSearching) {
+                    GagehNotificationEngine.cancel(context, trackedTag)
                 }
             }
             lastOrderPollNote = "searching=$searchingMatches"
@@ -1367,6 +1605,10 @@ object BackgroundFirestorePoller {
             put("driverId", readString(fields, "driverId").ifBlank { JSONObject.NULL })
             put("driverName", readString(fields, "driverName").ifBlank { JSONObject.NULL })
             put("driverPlat", readString(fields, "driverPlat").ifBlank { JSONObject.NULL })
+            put("merchantId", readString(fields, "merchantId").ifBlank { JSONObject.NULL })
+            put("merchantName", readString(fields, "merchantName").ifBlank { JSONObject.NULL })
+            put("foodSubtotal", readLong(fields, "foodSubtotal", 0L))
+            put("foodStatus", readString(fields, "foodStatus").ifBlank { JSONObject.NULL })
             put("cancelledBy", readString(fields, "cancelledBy").ifBlank { JSONObject.NULL })
             put("createdAt", readLong(fields, "createdAt", 0L))
         }.toString()

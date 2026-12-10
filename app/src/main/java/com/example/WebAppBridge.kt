@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,14 +11,19 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import java.io.File
 
 class WebAppBridge(
     private val context: Context,
@@ -300,6 +306,58 @@ class WebAppBridge(
     }
 
     @JavascriptInterface
+    fun saveBase64ImageToGallery(dataUrl: String, fileName: String): Boolean {
+        val raw = dataUrl.trim()
+        if (raw.isBlank()) return false
+        val base64Part = raw.substringAfter("base64,", raw)
+        val bytes = runCatching { Base64.decode(base64Part, Base64.DEFAULT) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: return false
+        val safeName = fileName.trim().ifBlank { "QRIS-Gageh-Surian.png" }
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val mimeType = if (safeName.lowercase().endsWith(".jpg") || safeName.lowercase().endsWith(".jpeg")) {
+            "image/jpeg"
+        } else {
+            "image/png"
+        }
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/GagehSurian")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return@runCatching false
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                } ?: return@runCatching false
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "GagehSurian"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, safeName)
+                outFile.writeBytes(bytes)
+                MediaScannerConnection.scanFile(
+                    context.applicationContext,
+                    arrayOf(outFile.absolutePath),
+                    arrayOf(mimeType),
+                    null
+                )
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
     fun markEventNotified(eventKey: String) {
         SessionPrefs.markEventSeen(context, eventKey)
     }
@@ -444,6 +502,16 @@ class WebAppBridge(
         mainHandler.post {
             GagehNotificationEngine.requestFullScreenIntentPermission(context)
         }
+    }
+
+    @JavascriptInterface
+    fun cancelOrderNotification(trxId: String) {
+        GagehNotificationEngine.cancelOrderNotification(context, trxId)
+    }
+
+    @JavascriptInterface
+    fun clearIncomingOrderNotifications() {
+        GagehNotificationEngine.clearIncomingOrderNotifications(context)
     }
 
     fun releaseAudioState() {

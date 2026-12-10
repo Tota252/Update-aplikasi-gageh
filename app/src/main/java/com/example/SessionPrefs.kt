@@ -16,7 +16,10 @@ data class BackgroundSession(
     val server: String = "27373"
 ) {
     val isLoggedIn: Boolean
-        get() = (role.trim().lowercase() == "driver" || role.trim().lowercase() == "passenger") && userId.isNotBlank()
+        get() {
+            val r = role.trim().lowercase()
+            return (r == "driver" || r == "passenger" || r == "merchant") && userId.isNotBlank()
+        }
 
     val hasActiveTransaction: Boolean
         get() {
@@ -29,6 +32,7 @@ data class BackgroundSession(
         get() = when {
             !isLoggedIn -> false
             role.trim().lowercase() == "driver" -> isOnline || hasActiveTransaction
+            role.trim().lowercase() == "merchant" -> isOnline || hasActiveTransaction
             role.trim().lowercase() == "passenger" -> hasActiveTransaction
             else -> false
         }
@@ -71,6 +75,7 @@ object SessionPrefs {
     private const val KEY_DRIVER_BALANCE_PREFIX = "known_bal_"
     private const val KEY_ID_TOKEN = "cached_id_token"
     private const val KEY_ID_TOKEN_EXPIRES = "cached_id_token_expires"
+    private const val KEY_ONGOING_ORDER_NOTIF_TAGS = "ongoing_order_notif_tags"
     private const val MAX_SEEN_KEYS = 400
 
     private const val KEY_DIAG_BG_WAKE_AT = "diag_bg_wake_at"
@@ -115,7 +120,8 @@ object SessionPrefs {
             .putLong(KEY_DRIVER_BALANCE, session.driverBalance)
             .putString(KEY_SERVER, resolvedServer)
             .commit()
-        if (session.role == "driver" && session.userId.isNotBlank() && session.driverBalance >= 0L) {
+        val roleLower = session.role.trim().lowercase()
+        if ((roleLower == "driver" || roleLower == "merchant") && session.userId.isNotBlank() && session.driverBalance >= 0L) {
             if (getKnownDriverBalance(context, session.userId) < 0L) {
                 setKnownDriverBalance(context, session.userId, session.driverBalance)
             }
@@ -278,6 +284,37 @@ object SessionPrefs {
         }
         p.edit().putStringSet(KEY_SEEN_KEYS, current.toSet()).commit()
         return true
+    }
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun addOngoingOrderTag(context: Context, tag: String) {
+        if (tag.isBlank()) return
+        val p = ledgerPrefs(context)
+        val current = (p.getStringSet(KEY_ONGOING_ORDER_NOTIF_TAGS, emptySet()) ?: emptySet()).toMutableSet()
+        current.add(tag.trim())
+        p.edit().putStringSet(KEY_ONGOING_ORDER_NOTIF_TAGS, current).commit()
+    }
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun removeOngoingOrderTag(context: Context, tag: String) {
+        if (tag.isBlank()) return
+        val p = ledgerPrefs(context)
+        val current = (p.getStringSet(KEY_ONGOING_ORDER_NOTIF_TAGS, emptySet()) ?: emptySet()).toMutableSet()
+        if (current.remove(tag.trim())) {
+            p.edit().putStringSet(KEY_ONGOING_ORDER_NOTIF_TAGS, current).commit()
+        }
+    }
+
+    @Synchronized
+    fun getOngoingOrderTags(context: Context): Set<String> =
+        (ledgerPrefs(context).getStringSet(KEY_ONGOING_ORDER_NOTIF_TAGS, emptySet()) ?: emptySet()).toSet()
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun clearOngoingOrderTags(context: Context) {
+        ledgerPrefs(context).edit().remove(KEY_ONGOING_ORDER_NOTIF_TAGS).commit()
     }
 
     @Synchronized

@@ -13,11 +13,15 @@
     <string name="bg_service_title_driver_active">Gageh Surian • Transaksi Aktif</string>
     <string name="bg_service_title_passenger_search">Gageh Surian • Mencari Driver</string>
     <string name="bg_service_title_passenger_active">Gageh Surian • Transaksi Aktif</string>
+    <string name="bg_service_title_merchant_online">Gageh Surian • Merchant Standby</string>
+    <string name="bg_service_title_merchant_active">Gageh Surian • Pesanan Food Aktif</string>
     <string name="bg_service_desc_driver">Siaga menerima orderan, chat, panggilan, &amp; saldo terbaru</string>
     <string name="bg_service_desc_driver_active">Memantau perjalanan aktif, chat, &amp; panggilan penumpang</string>
     <string name="bg_service_desc_passenger">Memantau status pesanan, chat, &amp; panggilan driver secara real-time</string>
     <string name="bg_service_desc_passenger_search">Sedang mencari dan menghubungkan Anda dengan driver terdekat</string>
     <string name="bg_service_desc_passenger_active">Memantau perjalanan aktif, chat, &amp; panggilan driver</string>
+    <string name="bg_service_desc_merchant">Siaga menerima pesanan Food dari Admin Kontrol meski layar mati</string>
+    <string name="bg_service_desc_merchant_active">Memantau persiapan pesanan Food &amp; penyerahan ke kurir</string>
     <string name="permission_popup_title">Izin Aplikasi Diperlukan</string>
     <string name="permission_popup_desc">Agar telepon suara real-time, pelacakan GPS, dan notifikasi bilah status Android berfungsi penuh, izinkan akses Mikrofon, Lokasi, dan Notifikasi.</string>
     <string name="permission_denied_title">Sebagian Izin Belum Aktif</string>
