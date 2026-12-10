@@ -311,34 +311,98 @@ class WebAppBridge(
     fun saveBase64ImageToGallery(dataUrl: String, fileName: String): Boolean {
         val raw = dataUrl.trim()
         if (raw.isBlank()) return false
-        val base64Part = raw.substringAfter("base64,", raw)
+        val isJpegData = raw.startsWith("data:image/jpeg", ignoreCase = true) ||
+            raw.startsWith("data:image/jpg", ignoreCase = true)
+        val base64Part = raw.substringAfter("base64,", raw).replace(Regex("\\s+"), "")
         val bytes = runCatching { Base64.decode(base64Part, Base64.DEFAULT) }.getOrNull()
             ?.takeIf { it.isNotEmpty() } ?: return false
-        val safeName = fileName.trim().ifBlank { "QRIS-Gageh-Surian.png" }
+
+        val cleanInputName = fileName.trim()
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val mimeType = if (safeName.lowercase().endsWith(".jpg") || safeName.lowercase().endsWith(".jpeg")) {
-            "image/jpeg"
-        } else {
-            "image/png"
+            .ifBlank { "QRIS-Gageh-Surian" }
+        val ext = when {
+            cleanInputName.lowercase().endsWith(".jpg") || cleanInputName.lowercase().endsWith(".jpeg") -> ".jpg"
+            cleanInputName.lowercase().endsWith(".png") -> ".png"
+            isJpegData -> ".jpg"
+            else -> ".png"
         }
+        val baseName = cleanInputName.replace(Regex("\\.(png|jpe?g)$", RegexOption.IGNORE_CASE), "")
+            .ifBlank { "QRIS-Gageh-Surian" }
+        val uniqueSuffix = if (Regex("_\\d{8,}$|-\\d{8,}$").containsMatchIn(baseName)) {
+            ""
+        } else {
+            "_${System.currentTimeMillis()}"
+        }
+        val safeName = "$baseName$uniqueSuffix$ext"
+        val mimeType = if (ext == ".jpg") "image/jpeg" else "image/png"
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
+
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
-                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/GagehSurian")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
                 val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: return@runCatching false
-                resolver.openOutputStream(uri)?.use { out ->
-                    out.write(bytes)
-                } ?: return@runCatching false
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                true
+                fun tryMediaStoreInsert(collection: Uri, relPath: String): Boolean {
+                    return runCatching {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                            put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                            put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                            if (collection == MediaStore.Images.Media.EXTERNAL_CONTENT_URI) {
+                                put(MediaStore.Images.Media.DATE_TAKEN, nowMs)
+                            }
+                            put(MediaStore.MediaColumns.SIZE, bytes.size.toLong())
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val uri = resolver.insert(collection, values) ?: return@runCatching false
+                        val wrote = resolver.openOutputStream(uri)?.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                            true
+                        } ?: false
+                        if (!wrote) {
+                            runCatching { resolver.delete(uri, null, null) }
+                            return@runCatching false
+                        }
+                        val publishValues = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
+                        }
+                        resolver.update(uri, publishValues, null, null)
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+                                if (c.moveToFirst()) {
+                                    val idx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                                    if (idx >= 0) {
+                                        val p = c.getString(idx)
+                                        if (!p.isNullOrBlank()) {
+                                            MediaScannerConnection.scanFile(
+                                                context.applicationContext,
+                                                arrayOf(p),
+                                                arrayOf(mimeType),
+                                                null
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+
+                tryMediaStoreInsert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    "${Environment.DIRECTORY_PICTURES}/GagehSurian"
+                ) || tryMediaStoreInsert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    Environment.DIRECTORY_PICTURES
+                ) || tryMediaStoreInsert(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    Environment.DIRECTORY_DOWNLOADS
+                )
             } else {
                 @Suppress("DEPRECATION")
                 val dir = File(
@@ -348,6 +412,18 @@ class WebAppBridge(
                 if (!dir.exists()) dir.mkdirs()
                 val outFile = File(dir, safeName)
                 outFile.writeBytes(bytes)
+                val legacyValues = ContentValues().apply {
+                    @Suppress("DEPRECATION")
+                    put(MediaStore.Images.Media.DATA, outFile.absolutePath)
+                    put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Images.Media.DATE_ADDED, nowSec)
+                    put(MediaStore.Images.Media.DATE_TAKEN, nowMs)
+                    put(MediaStore.Images.Media.SIZE, bytes.size.toLong())
+                }
+                runCatching {
+                    context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, legacyValues)
+                }
                 MediaScannerConnection.scanFile(
                     context.applicationContext,
                     arrayOf(outFile.absolutePath),

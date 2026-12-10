@@ -561,13 +561,6 @@
                     </label>
                 </div>
 
-                <div id="merch-active-orders-section" class="hidden space-y-2.5">
-                    <div class="flex items-center justify-between px-1">
-                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-orange-700"><i class="fas fa-bell-concierge mr-1.5"></i>Pesanan Food Masuk &amp; Diproses</h3>
-                    </div>
-                    <div id="merch-active-orders-list" class="space-y-2.5"></div>
-                </div>
-
                 <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
                     <div class="flex items-center justify-between mb-3">
                         <div>
@@ -2346,8 +2339,8 @@
             </div>
 
             <div id="merch-popup-proof-box" class="hidden space-y-1">
-                <p class="text-[11px] font-bold text-slate-600">Bukti Pembayaran Terverifikasi (Dari Admin):</p>
-                <img id="merch-popup-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar" class="w-full max-h-40 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
+                <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
+                <img id="merch-popup-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar dari Admin" class="w-full max-h-40 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
             </div>
 
             <div class="pt-1">
@@ -2441,8 +2434,8 @@
                 </div>
 
                 <div id="merch-drawer-proof-box" class="hidden bg-white rounded-2xl p-3.5 border border-slate-200 space-y-2">
-                    <p class="text-[11px] font-bold text-slate-600">Bukti Pembayaran Terverifikasi (Dari Admin):</p>
-                    <img id="merch-drawer-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar" class="w-full max-h-44 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
+                    <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
+                    <img id="merch-drawer-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar dari Admin" class="w-full max-h-44 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
                 </div>
             </div>
 
@@ -13012,6 +13005,9 @@
             if (custom && (custom.startsWith('data:image/') || custom.startsWith('https://') || custom.startsWith('./'))) {
                 return custom;
             }
+            if (typeof QRIS_FALLBACK_DATA_URI !== 'undefined' && QRIS_FALLBACK_DATA_URI) {
+                return QRIS_FALLBACK_DATA_URI;
+            }
             return QRIS_IMAGE_ASSET_PATH;
         }
 
@@ -13872,49 +13868,112 @@
                 im.onerror = reject;
                 im.src = imgSrc;
             });
-            const src = getResolvedFoodQrisSrc();
+            const renderPaddedPngDataUrl = (im) => {
+                const pad = 28;
+                const w = im.naturalWidth || im.width || 618;
+                const h = im.naturalHeight || im.height || 625;
+                const c = document.createElement('canvas');
+                c.width = w + pad * 2;
+                c.height = h + pad * 2;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.drawImage(im, pad, pad, w, h);
+                return c.toDataURL('image/png');
+            };
+            const dataUrlToBlob = (dataUrl) => {
+                const parts = String(dataUrl || '').split(',');
+                const b64 = parts[1] || '';
+                const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+                const bin = atob(b64);
+                const arr = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                return new Blob([arr], { type: mime });
+            };
+
+            const fallbackUri = (typeof QRIS_FALLBACK_DATA_URI !== 'undefined' && QRIS_FALLBACK_DATA_URI) ? QRIS_FALLBACK_DATA_URI : '';
+            const rawSrc = getResolvedFoodQrisSrc();
+            const fileName = `QRIS-Gageh-Surian-${Date.now()}.png`;
+            const directHttpFallback = /^https?:\/\//i.test(rawSrc)
+                ? rawSrc
+                : 'https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png';
+
             try {
-                let pngUrl = src;
-                if (!src.startsWith('data:image/png')) {
-                    let loadedImg;
+                let pngUrl = '';
+                const renderedEl = document.getElementById('food-qris-img');
+                const trySources = [rawSrc];
+                if (renderedEl && renderedEl.currentSrc && !trySources.includes(renderedEl.currentSrc)) {
+                    trySources.push(renderedEl.currentSrc);
+                }
+                if (fallbackUri && !trySources.includes(fallbackUri)) {
+                    trySources.push(fallbackUri);
+                }
+
+                for (const candidate of trySources) {
+                    if (!candidate) continue;
                     try {
-                        loadedImg = await loadImg(src);
+                        const loadedImg = await loadImg(candidate);
+                        pngUrl = renderPaddedPngDataUrl(loadedImg);
+                        if (pngUrl.startsWith('data:image/png;base64,')) break;
                     } catch (_) {
-                        if (typeof QRIS_FALLBACK_DATA_URI !== 'undefined' && QRIS_FALLBACK_DATA_URI) {
-                            pngUrl = QRIS_FALLBACK_DATA_URI;
-                        } else {
-                            throw _;
+                        if (candidate.startsWith('data:image/png;base64,')) {
+                            pngUrl = candidate;
+                            break;
                         }
                     }
-                    if (loadedImg) {
-                        const c = document.createElement('canvas');
-                        c.width = loadedImg.naturalWidth || 720;
-                        c.height = loadedImg.naturalHeight || 720;
-                        const ctx = c.getContext('2d');
-                        ctx.fillStyle = '#ffffff';
-                        ctx.fillRect(0, 0, c.width, c.height);
-                        ctx.drawImage(loadedImg, 0, 0, c.width, c.height);
-                        pngUrl = c.toDataURL('image/png');
-                    }
                 }
+                if (!pngUrl && fallbackUri) {
+                    pngUrl = fallbackUri;
+                }
+                if (!pngUrl) throw new Error('QRIS tidak tersedia');
+
                 if (hasNativeAndroidBridge() && typeof window.AndroidBridge.saveBase64ImageToGallery === 'function') {
-                    const ok = window.AndroidBridge.saveBase64ImageToGallery(pngUrl, 'QRIS-Gageh-Surian.png');
+                    const ok = window.AndroidBridge.saveBase64ImageToGallery(pngUrl, fileName);
                     if (ok) {
                         return showDialog('QRIS Tersimpan ke Galeri', 'Gambar QRIS berhasil disimpan ke galeri perangkat (folder Pictures/GagehSurian).', 'info');
                     }
                 }
+
+                const blob = dataUrlToBlob(pngUrl);
+                if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+                    try {
+                        const qrFile = new File([blob], fileName, { type: 'image/png' });
+                        if (!navigator.canShare || navigator.canShare({ files: [qrFile] })) {
+                            await navigator.share({
+                                files: [qrFile],
+                                title: 'QRIS Gageh Surian'
+                            });
+                            return;
+                        }
+                    } catch (shareErr) {
+                        if (shareErr && shareErr.name === 'AbortError') return;
+                    }
+                }
+
+                if (hasNativeAndroidBridge()) {
+                    if (typeof window.AndroidBridge.openExternalUrl === 'function') {
+                        window.AndroidBridge.openExternalUrl(directHttpFallback);
+                        return showDialog('Simpan QRIS dari Browser', 'Gambar QRIS dibuka di browser. Tekan & tahan gambar QRIS lalu pilih "Download gambar" atau "Simpan ke galeri".', 'info');
+                    }
+                    return showDialog('Gagal Menyimpan ke Galeri', 'Perangkat belum mengizinkan penyimpanan galeri langsung. Silakan screenshot gambar QRIS atau perbarui aplikasi versi terbaru.', 'error');
+                }
+
+                const blobUrl = URL.createObjectURL(blob);
                 const a = document.createElement('a');
-                a.href = pngUrl;
-                a.download = 'QRIS-Gageh-Surian.png';
+                a.href = blobUrl;
+                a.download = fileName;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
+                setTimeout(() => {
+                    try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                }, 4000);
                 return showDialog('QRIS Diunduh', 'Gambar QRIS siap discan dari galeri atau aplikasi pembayaran Anda.', 'info');
             } catch (_) {
-                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.openExternalUrl === 'function' && /^https?:\/\//i.test(src)) {
-                    window.AndroidBridge.openExternalUrl(src);
+                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.openExternalUrl === 'function') {
+                    window.AndroidBridge.openExternalUrl(directHttpFallback);
                 } else {
-                    window.open(src, '_blank');
+                    window.open(directHttpFallback, '_blank');
                 }
             }
         };
@@ -14870,58 +14929,12 @@
         }
 
         function renderMerchantActiveOrders() {
-            const sec = document.getElementById('merch-active-orders-section');
-            const listEl = document.getElementById('merch-active-orders-list');
             const settingsBadge = document.getElementById('merch-active-settings-badge');
             const activeList = getMerchantActiveOrdersList();
 
             if (settingsBadge) {
                 settingsBadge.innerText = String(activeList.length);
                 settingsBadge.classList.toggle('animate-pulse', activeList.length > 0);
-            }
-
-            if (sec && listEl) {
-                sec.classList.toggle('hidden', activeList.length === 0);
-                if (activeList.length === 0) {
-                    listEl.innerHTML = '';
-                } else {
-                    listEl.innerHTML = activeList.map((o) => {
-                        const itemsHtml = Array.isArray(o.items)
-                            ? o.items.map((it) => {
-                                const vars = Array.isArray(it.selectedVariants) && it.selectedVariants.length ? ` (${it.selectedVariants.map((v) => v.name).join(', ')})` : '';
-                                return `<p class="text-[11px] text-slate-700 font-semibold">• <strong>${Number(it.qty || 1)}x</strong> ${escapeHtml(it.name || '')}${escapeHtml(vars)}</p>`;
-                            }).join('')
-                            : '';
-                        const fs = String(o.foodStatus || '');
-                        const prepared = Boolean(o.merchantPreparedAt);
-                        const statusBadge = fs === 'courier_delivering'
-                            ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">DISERAHKAN KE KURIR</span>'
-                            : (prepared
-                                ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">SEDANG DISIAPKAN</span>'
-                                : '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">PESANAN BARU TERVERIFIKASI</span>');
-                        return `
-                            <div onclick="openMerchantTransactionDrawer('${escapeHtml(o.trxId)}')" class="bg-white rounded-2xl p-4 border-2 border-orange-300 shadow-sm space-y-2.5 cursor-pointer active:scale-[0.99] transition">
-                                <div class="flex items-center justify-between gap-2">
-                                    ${statusBadge}
-                                    <span class="text-[10px] font-mono text-slate-400">${escapeHtml(o.trxId)}</span>
-                                </div>
-                                <p class="text-xs font-extrabold text-slate-900">Pembeli: ${escapeHtml(o.paxName || '-')} · Driver: ${escapeHtml(o.driverName || '-')}</p>
-                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                                    ${itemsHtml}
-                                    ${o.merchantNote ? `<p class="text-[11px] font-bold text-amber-800 mt-1">Catatan: ${escapeHtml(o.merchantNote)}</p>` : ''}
-                                </div>
-                                <div class="flex items-center justify-between text-xs font-extrabold text-emerald-700">
-                                    <span>Subtotal Makanan</span>
-                                    <span>Rp ${formatRupiah(o.foodSubtotal || 0)}</span>
-                                </div>
-                                <div class="pt-1 flex items-center justify-between text-[11px] font-extrabold ${fs === 'admin_approved_preparing' ? 'text-orange-600' : 'text-emerald-700'}">
-                                    <span>${fs === 'admin_approved_preparing' ? (prepared ? 'Ketuk untuk serahkan ke kurir' : 'Ketuk laci & siapkan pesanan') : 'Ketuk untuk buka laci transaksi'}</span>
-                                    <i class="fas fa-chevron-right"></i>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-                }
             }
 
             renderMerchantActiveOrdersModal();
@@ -14946,12 +14959,12 @@
             if (!listEl) return;
             if (activeList.length === 0) {
                 listEl.innerHTML = `
-                    <div class="text-center py-10 px-4 space-y-2">
-                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-lg">
+                    <div class="text-center py-8 px-4 space-y-2">
+                        <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-base">
                             <i class="fas fa-receipt"></i>
                         </div>
                         <p class="text-xs font-extrabold text-slate-700">Belum ada transaksi aktif</p>
-                        <p class="text-[11px] text-slate-500 leading-relaxed">Pesanan Food yang sudah diverifikasi Admin Kontrol akan muncul di sini.</p>
+                        <p class="text-[11px] text-slate-500 leading-relaxed">Pesanan Food yang sudah disetujui Admin Kontrol akan muncul di sini.</p>
                     </div>
                 `;
                 return;
@@ -14960,41 +14973,28 @@
                 const fs = String(o.foodStatus || '');
                 const prepared = Boolean(o.merchantPreparedAt);
                 const statusBadge = fs === 'courier_delivering'
-                    ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">DISERAHKAN KE KURIR</span>'
+                    ? '<span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">KE KURIR</span>'
                     : (prepared
-                        ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">SEDANG DISIAPKAN</span>'
-                        : '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">PESANAN BARU TERVERIFIKASI</span>');
+                        ? '<span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">DISIAPKAN</span>'
+                        : '<span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">ORDER BARU</span>');
                 const borderClass = fs === 'courier_delivering' ? 'border-emerald-200 hover:border-emerald-400' : 'border-orange-200 hover:border-orange-400';
                 const totalQty = Array.isArray(o.items) ? o.items.reduce((acc, it) => acc + Number(it.qty || 1), 0) : 0;
-                const itemsPreview = Array.isArray(o.items)
-                    ? o.items.map((it) => `${Number(it.qty || 1)}x ${it.name || ''}`).join(', ')
-                    : '-';
                 return `
-                    <button type="button" onclick="openMerchantTransactionDrawer('${escapeHtml(o.trxId)}')" class="w-full text-left bg-white rounded-2xl p-4 border-2 ${borderClass} shadow-sm space-y-2.5 active:scale-[0.98] transition">
+                    <button type="button" onclick="openMerchantTransactionDrawer('${escapeHtml(o.trxId)}')" class="w-full text-left bg-white rounded-xl px-3 py-2.5 border ${borderClass} shadow-sm space-y-1 active:scale-[0.98] transition">
                         <div class="flex items-center justify-between gap-2">
-                            ${statusBadge}
-                            <span class="text-[10px] font-mono text-slate-400">${escapeHtml(o.trxId)}</span>
-                        </div>
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                                <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(o.paxName || 'Pembeli')}</p>
-                                <p class="text-[11px] text-slate-500 truncate">Kurir: ${escapeHtml(o.driverName || '-')}${o.driverPlat ? ` (${escapeHtml(o.driverPlat)})` : ''}</p>
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                ${statusBadge}
+                                <span class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(o.trxId)}</span>
                             </div>
                             <span class="text-[10px] font-semibold text-slate-400 shrink-0">${escapeHtml(formatMerchantOrderTime(o.adminVerifiedAt || o.createdAt))}</span>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                            <p class="text-[11px] font-semibold text-slate-700 line-clamp-2">${escapeHtml(itemsPreview)}</p>
-                            ${o.merchantNote ? `<p class="text-[10px] font-bold text-amber-800 mt-1 truncate">Catatan: ${escapeHtml(o.merchantNote)}</p>` : ''}
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(o.paxName || 'Pembeli')} · ${escapeHtml(o.driverName || 'Kurir')}</p>
+                            <span class="text-xs font-extrabold text-emerald-700 shrink-0">Rp ${formatRupiah(o.foodSubtotal || 0)}</span>
                         </div>
-                        <div class="flex items-center justify-between pt-0.5">
-                            <div>
-                                <p class="text-[10px] text-slate-400 font-semibold">${totalQty} Item · Subtotal Makanan</p>
-                                <p class="text-sm font-extrabold text-emerald-700">Rp ${formatRupiah(o.foodSubtotal || 0)}</p>
-                            </div>
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-extrabold">
-                                <span>Buka Laci</span>
-                                <i class="fas fa-chevron-right text-[10px]"></i>
-                            </span>
+                        <div class="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                            <span class="truncate">${totalQty} Item pesanan</span>
+                            <span class="font-bold text-slate-700 shrink-0 inline-flex items-center gap-1">Buka Laci <i class="fas fa-chevron-right text-[9px]"></i></span>
                         </div>
                     </button>
                 `;
@@ -15132,7 +15132,7 @@
 
             const proofBox = document.getElementById('merch-drawer-proof-box');
             const proofImg = document.getElementById('merch-drawer-proof-img');
-            const proofSrc = order.forwardedPaymentProofUrl || order.buyerPaymentProofUrl || '';
+            const proofSrc = order.adminToMerchantProofUrl || (order.forwardedPaymentProofUrl && order.forwardedPaymentProofUrl !== order.buyerPaymentProofUrl ? order.forwardedPaymentProofUrl : '');
             if (proofBox && proofImg && isSafeImageSrc(proofSrc)) {
                 proofImg.src = proofSrc;
                 proofBox.classList.remove('hidden');
@@ -15185,7 +15185,7 @@
 
             const proofBox = document.getElementById('merch-popup-proof-box');
             const proofImg = document.getElementById('merch-popup-proof-img');
-            const proofSrc = order.forwardedPaymentProofUrl || order.buyerPaymentProofUrl || '';
+            const proofSrc = order.adminToMerchantProofUrl || (order.forwardedPaymentProofUrl && order.forwardedPaymentProofUrl !== order.buyerPaymentProofUrl ? order.forwardedPaymentProofUrl : '');
             if (proofBox && proofImg && isSafeImageSrc(proofSrc)) {
                 proofImg.src = proofSrc;
                 proofBox.classList.remove('hidden');

@@ -18,11 +18,13 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Message
 import android.provider.Settings
+import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -31,6 +33,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -1095,6 +1098,58 @@ class MainActivity : ComponentActivity() {
                     transport.webView = tempWebView
                     resultMsg.sendToTarget()
                     return true
+                }
+            }
+
+            setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                val rawUrl = url?.trim().orEmpty()
+                if (rawUrl.startsWith("data:image/", ignoreCase = true)) {
+                    val fileName = URLUtil.guessFileName(rawUrl, contentDisposition, mimeType)
+                        .ifBlank { "QRIS-Gageh-Surian-${System.currentTimeMillis()}.png" }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val saved = webAppBridge.saveBase64ImageToGallery(rawUrl, fileName)
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (saved) "QRIS tersimpan ke Galeri (Pictures/GagehSurian)."
+                                else "Gagal menyimpan QRIS ke Galeri.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                } else if (rawUrl.startsWith("https://", ignoreCase = true) &&
+                    (mimeType?.startsWith("image/", ignoreCase = true) == true ||
+                        rawUrl.contains("qris", ignoreCase = true) ||
+                        rawUrl.endsWith(".png", ignoreCase = true) ||
+                        rawUrl.endsWith(".jpg", ignoreCase = true))
+                ) {
+                    val fileName = URLUtil.guessFileName(rawUrl, contentDisposition, mimeType)
+                        .ifBlank { "QRIS-Gageh-Surian-${System.currentTimeMillis()}.png" }
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val saved = runCatching {
+                            val bytes = java.net.URL(rawUrl).openStream().use { it.readBytes() }
+                            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                            val prefix = if (fileName.lowercase().endsWith(".jpg") || fileName.lowercase().endsWith(".jpeg")) {
+                                "data:image/jpeg;base64,"
+                            } else {
+                                "data:image/png;base64,"
+                            }
+                            webAppBridge.saveBase64ImageToGallery(prefix + b64, fileName)
+                        }.getOrDefault(false)
+                        runOnUiThread {
+                            if (saved) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Gambar tersimpan ke Galeri (Pictures/GagehSurian).",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                openExternalUri(Uri.parse(rawUrl))
+                            }
+                        }
+                    }
+                } else if (rawUrl.isNotBlank()) {
+                    runCatching { openExternalUri(Uri.parse(rawUrl)) }
                 }
             }
 
