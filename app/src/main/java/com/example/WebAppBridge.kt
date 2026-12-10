@@ -7,6 +7,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -397,6 +399,75 @@ class WebAppBridge(
     @JavascriptInterface
     fun requestLocationPermission() {
         mainHandler.post { onRequestLocationPermission() }
+    }
+
+    @JavascriptInterface
+    fun isLocationServiceEnabled(): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm.isLocationEnabled
+            } else {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+        }.getOrDefault(false)
+    }
+
+    @JavascriptInterface
+    @Suppress("MissingPermission")
+    fun getFastNativeLocationJson(): String {
+        val obj = JSONObject()
+        if (!hasLocationPermission()) {
+            obj.put("ok", false)
+            obj.put("reason", "permission_denied")
+            return obj.toString()
+        }
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            obj.put("ok", false)
+            obj.put("reason", "unavailable")
+            return obj.toString()
+        }
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
+        var best: Location? = null
+        val now = System.currentTimeMillis()
+        for (p in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+            if (loc.latitude == 0.0 && loc.longitude == 0.0) continue
+            if (best == null) {
+                best = loc
+                continue
+            }
+            val locAge = now - loc.time
+            val bestAge = now - best.time
+            val locFresh = locAge in 0..180_000
+            val bestFresh = bestAge in 0..180_000
+            if (locFresh && !bestFresh) {
+                best = loc
+            } else if (locFresh == bestFresh && loc.accuracy < best.accuracy) {
+                best = loc
+            }
+        }
+        if (best == null) {
+            obj.put("ok", false)
+            obj.put("reason", if (isLocationServiceEnabled()) "no_fix" else "location_off")
+            return obj.toString()
+        }
+        obj.put("ok", true)
+        obj.put("lat", best.latitude)
+        obj.put("lng", best.longitude)
+        obj.put("accuracy", best.accuracy.toDouble())
+        obj.put("ageMs", (now - best.time).coerceAtLeast(0L))
+        obj.put("provider", best.provider ?: "native")
+        return obj.toString()
     }
 
     @JavascriptInterface
