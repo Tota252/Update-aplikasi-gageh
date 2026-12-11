@@ -1201,10 +1201,13 @@
                     </div>
 
                     <div id="topup-preview-box" class="hidden relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-                        <img id="topup-preview-img" src="" alt="Preview Bukti Transfer" class="w-full max-h-44 object-contain bg-slate-900">
-                        <div class="p-2.5 bg-white flex items-center justify-between border-t border-slate-200">
-                            <span id="topup-file-name" class="text-[11px] font-semibold text-slate-600 truncate max-w-[180px]">bukti.jpg</span>
-                            <div class="flex items-center gap-2">
+                        <div onclick="openChatImageZoom(document.getElementById('topup-preview-img')?.src, 'Preview Bukti Top Up')" style="height: 156px; max-height: 156px;" class="w-full bg-slate-900 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer">
+                            <img id="topup-preview-img" src="" alt="Preview Bukti Transfer" style="max-width: 100%; max-height: 144px; width: auto; height: auto; object-fit: contain; display: block;">
+                        </div>
+                        <div class="p-2.5 bg-white flex items-center justify-between gap-2 border-t border-slate-200">
+                            <span id="topup-file-name" class="text-[11px] font-semibold text-slate-600 truncate max-w-[140px]">bukti.jpg</span>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button" onclick="openChatImageZoom(document.getElementById('topup-preview-img')?.src, 'Preview Bukti Top Up')" class="text-[11px] font-bold text-emerald-700 hover:underline">Perbesar</button>
                                 <button type="button" onclick="document.getElementById('topup-proof-input').click()" class="text-[11px] font-bold text-blue-600 hover:underline">Ganti</button>
                                 <button type="button" onclick="clearTopupProof()" class="text-[11px] font-bold text-rose-600 hover:underline">Hapus</button>
                             </div>
@@ -1378,12 +1381,12 @@
     </div>
 
     <div id="modal-trx-detail" class="hidden fixed inset-0 bg-slate-950/80 z-[60] flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-3xl p-6 animate-slide-up shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div class="flex justify-between items-center mb-3">
+        <div style="max-height: min(86dvh, 620px);" class="bg-white w-full max-w-sm rounded-3xl shadow-2xl animate-slide-up flex flex-col overflow-hidden">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b border-slate-100 shrink-0">
                 <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-600">Detail Transaksi</span>
-                <button type="button" onclick="closeModal('modal-trx-detail')" class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fas fa-times"></i></button>
+                <button type="button" onclick="closeModal('modal-trx-detail')" aria-label="Tutup detail transaksi" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
             </div>
-            <div id="trx-detail-content" class="space-y-2.5 text-xs"></div>
+            <div id="trx-detail-content" class="flex-1 min-h-0 overflow-y-auto p-5 space-y-2.5 text-xs"></div>
         </div>
     </div>
 
@@ -1402,6 +1405,7 @@
                 </div>
                 <div id="broadcast-counter-badge" class="hidden absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-slate-950/75 border border-white/20 text-white text-[11px] font-extrabold tracking-wide">1 / 1</div>
                 <img id="broadcast-img" src="" alt="Broadcast Info Gageh Surian" onclick="handleBroadcastImageClick()" class="w-full h-full object-cover bg-slate-950 cursor-pointer">
+                <video id="broadcast-video" src="" onclick="handleBroadcastImageClick()" class="hidden w-full h-full object-cover bg-slate-950 cursor-pointer" muted autoplay loop playsinline></video>
                 <div id="broadcast-text-poster" onclick="handleBroadcastImageClick()" class="hidden w-full h-full bg-gradient-to-br from-emerald-900 via-emerald-950 to-slate-950 p-6 flex flex-col justify-between text-white cursor-pointer">
                     <div class="pt-7 flex items-center gap-2">
                         <span class="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-sm shadow">GS</span>
@@ -1680,13 +1684,18 @@
         </div>
     </div>
 
-    <div id="modal-chat-image-zoom" class="hidden fixed inset-0 bg-slate-950/92 z-[96] flex flex-col items-center justify-center p-4" onclick="closeModal('modal-chat-image-zoom')">
-        <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-4 animate-slide-up" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Foto Chat</span>
-                <button type="button" onclick="closeModal('modal-chat-image-zoom')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center"><i class="fas fa-times"></i></button>
+    <div id="modal-chat-image-zoom" class="hidden fixed inset-0 bg-slate-950/92 z-[96] flex items-center justify-center p-4" onclick="closeModal('modal-chat-image-zoom')">
+        <div style="max-height: min(86dvh, 620px);" class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-4 animate-slide-up flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-2 pb-3 shrink-0">
+                <span id="chat-zoom-title" class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 truncate">Pratinjau Gambar</span>
+                <button type="button" onclick="closeModal('modal-chat-image-zoom')" aria-label="Tutup pratinjau gambar" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
             </div>
-            <img id="chat-zoom-img" src="" alt="Preview Foto Chat" class="w-full max-h-[70vh] object-contain rounded-2xl bg-slate-950">
+            <div class="flex-1 min-h-0 flex items-center justify-center overflow-hidden rounded-2xl bg-slate-950 p-2">
+                <img id="chat-zoom-img" src="" alt="Preview Foto" style="max-width: 100%; max-height: min(56dvh, 420px); width: auto; height: auto; object-fit: contain; display: block;" class="rounded-xl">
+            </div>
+            <div class="pt-3 shrink-0">
+                <button type="button" onclick="closeModal('modal-chat-image-zoom')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">Tutup Pratinjau</button>
+            </div>
         </div>
     </div>
 
@@ -2036,10 +2045,15 @@
                     <p class="text-[10px] text-slate-500">Pastikan nominal &amp; status berhasil terlihat jelas</p>
                 </div>
                 <div id="food-qris-preview-box" class="hidden border border-slate-200 rounded-2xl overflow-hidden bg-slate-100">
-                    <img id="food-qris-preview-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti QRIS" class="w-full max-h-44 object-contain bg-slate-900 cursor-pointer">
-                    <div class="p-2 bg-white flex items-center justify-between text-xs">
-                        <span id="food-qris-file-name" class="truncate text-slate-600 font-semibold max-w-[180px]">bukti-qris.jpg</span>
-                        <button type="button" onclick="clearFoodQrisProof()" class="text-rose-600 font-bold">Ganti / Hapus</button>
+                    <div onclick="openChatImageZoom(document.getElementById('food-qris-preview-img')?.src, 'Bukti Pembayaran QRIS')" style="height: 156px; max-height: 156px;" class="w-full bg-slate-900 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer">
+                        <img id="food-qris-preview-img" src="" alt="Bukti QRIS" style="max-width: 100%; max-height: 144px; width: auto; height: auto; object-fit: contain; display: block;">
+                    </div>
+                    <div class="p-2.5 bg-white flex items-center justify-between gap-2 text-xs border-t border-slate-200">
+                        <span id="food-qris-file-name" class="truncate text-slate-600 font-semibold max-w-[150px]">bukti-qris.jpg</span>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <button type="button" onclick="openChatImageZoom(document.getElementById('food-qris-preview-img')?.src, 'Bukti Pembayaran QRIS')" class="text-emerald-700 font-bold">Perbesar</button>
+                            <button type="button" onclick="clearFoodQrisProof()" class="text-rose-600 font-bold">Ganti / Hapus</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2252,98 +2266,110 @@
     </div>
 
     <!-- 11. TAMBAH / EDIT MENU MERCHANT (+ 3 SLOT FOTO PERSEGI 1:1 & VARIAN) -->
-    <div id="modal-merchant-menu-form" class="hidden fixed inset-0 bg-slate-950/75 z-[57] flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-md rounded-3xl p-5 animate-slide-up shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto my-auto space-y-3">
-            <div class="flex items-center justify-between">
+    <div id="modal-merchant-menu-form" class="hidden fixed inset-0 bg-slate-950/75 z-[57] flex items-center justify-center p-4">
+        <div style="max-height: min(88dvh, 680px);" class="bg-white w-full max-w-md rounded-3xl animate-slide-up shadow-2xl flex flex-col overflow-hidden my-auto">
+            <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100 shrink-0">
                 <div>
                     <h3 id="merch-menu-form-title" class="text-base font-extrabold text-slate-900">Tambah Menu Baru</h3>
                     <p class="text-[11px] text-slate-500">Menu akan tampil setelah disetujui Admin Kontrol</p>
                 </div>
-                <button type="button" onclick="closeModal('modal-merchant-menu-form')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fas fa-times"></i></button>
+                <button type="button" onclick="closeModal('modal-merchant-menu-form')" aria-label="Tutup form menu" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
             </div>
 
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label>
+                        <select id="menu-cat-select" onchange="onMerchantMenuCatChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                            <option value="Makanan">Makanan</option>
+                            <option value="Minuman">Minuman</option>
+                            <option value="Custom">Lainnya (Ketik Manual)</option>
+                        </select>
+                    </div>
+                    <div id="menu-cat-custom-wrap" class="hidden">
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Kategori Baru</label>
+                        <input type="text" id="menu-cat-custom" placeholder="Misal: Cemilan" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold">
+                    </div>
+                </div>
+
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label>
-                    <select id="menu-cat-select" onchange="onMerchantMenuCatChange(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
-                        <option value="Makanan">Makanan</option>
-                        <option value="Minuman">Minuman</option>
-                        <option value="Custom">Lainnya (Ketik Manual)</option>
-                    </select>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Nama Makanan / Minuman *</label>
+                    <input type="text" id="menu-name" placeholder="Contoh: Nasi Goreng Spesial" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
                 </div>
-                <div id="menu-cat-custom-wrap" class="hidden">
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Kategori Baru</label>
-                    <input type="text" id="menu-cat-custom" placeholder="Misal: Cemilan" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold">
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Harga (Rp) *</label>
+                        <input type="text" inputmode="numeric" id="menu-price" onkeyup="formatRibuanInput(this)" placeholder="15.000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-extrabold text-emerald-700">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Stok Tersedia *</label>
+                        <input type="number" min="0" id="menu-stock" value="20" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-extrabold">
+                    </div>
                 </div>
-            </div>
 
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Makanan / Minuman *</label>
-                <input type="text" id="menu-name" placeholder="Contoh: Nasi Goreng Spesial" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
-            </div>
-
-            <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Harga (Rp) *</label>
-                    <input type="text" inputmode="numeric" id="menu-price" onkeyup="formatRibuanInput(this)" placeholder="15.000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-extrabold text-emerald-700">
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Deskripsi Singkat</label>
+                    <textarea id="menu-desc" rows="2" placeholder="Isi porsi, tingkat kepedasan, atau bahan utama..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs"></textarea>
                 </div>
+
+                <!-- BUILDER VARIAN -->
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-slate-700">Varian Menu (Opsional)</span>
+                        <button type="button" onclick="addMerchantMenuVariantRow()" class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-orange-100 text-orange-700">+ Tambah Varian</button>
+                    </div>
+                    <div id="menu-variants-rows" class="space-y-2"></div>
+                </div>
+
+                <!-- 3 SLOT FOTO PERSEGI 1:1 -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Stok Tersedia *</label>
-                    <input type="number" min="0" id="menu-stock" value="20" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-extrabold">
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5">Foto Menu (Maks. 3 Foto Persegi 1:1 — Min. 1 Foto) *</label>
+                    <input type="file" id="merch-menu-photo-input" accept="image/*" class="hidden" onchange="handleMerchantMenuPhotoSelect(this)">
+                    <div id="merch-menu-photos-grid" class="grid grid-cols-3 gap-2.5"></div>
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Deskripsi Singkat</label>
-                <textarea id="menu-desc" rows="2" placeholder="Isi porsi, tingkat kepedasan, atau bahan utama..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs"></textarea>
+            <div class="px-5 py-3.5 bg-white border-t border-slate-100 shrink-0">
+                <button type="button" id="btn-save-merchant-menu" onclick="saveMerchantMenu(this)" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg">
+                    Simpan &amp; Ajukan ke Admin
+                </button>
             </div>
-
-            <!-- BUILDER VARIAN -->
-            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-extrabold text-slate-700">Varian Menu (Opsional)</span>
-                    <button type="button" onclick="addMerchantMenuVariantRow()" class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-orange-100 text-orange-700">+ Tambah Varian</button>
-                </div>
-                <div id="menu-variants-rows" class="space-y-2"></div>
-            </div>
-
-            <!-- 3 SLOT FOTO PERSEGI 1:1 -->
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1.5">Foto Menu (Maks. 3 Foto Persegi 1:1 — Min. 1 Foto) *</label>
-                <input type="file" id="merch-menu-photo-input" accept="image/*" class="hidden" onchange="handleMerchantMenuPhotoSelect(this)">
-                <div id="merch-menu-photos-grid" class="grid grid-cols-3 gap-2.5"></div>
-            </div>
-
-            <button type="button" id="btn-save-merchant-menu" onclick="saveMerchantMenu(this)" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg">
-                Simpan &amp; Ajukan ke Admin
-            </button>
         </div>
     </div>
 
     <!-- 12. POP-UP ORDER MASUK KE MERCHANT (TERVERIFIKASI ADMIN) -->
-    <div id="modal-merchant-order-popup" class="hidden fixed inset-0 bg-slate-950/85 z-[66] flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white w-full max-w-md rounded-3xl p-5 animate-slide-up shadow-2xl border-2 border-orange-400 max-h-[calc(100dvh-2rem)] overflow-y-auto my-auto space-y-3.5">
-            <div class="text-center">
-                <span class="bg-orange-100 text-orange-800 text-xs font-extrabold px-3 py-1 rounded-full uppercase animate-pulse">Pesanan Food Terverifikasi Admin!</span>
-                <h3 id="merch-popup-title" class="text-lg font-extrabold text-slate-900 mt-2">Pesanan Baru</h3>
-                <p id="merch-popup-trxid" class="text-[11px] font-mono text-slate-500">TRX: -</p>
+    <div id="modal-merchant-order-popup" class="hidden fixed inset-0 bg-slate-950/85 z-[66] flex items-center justify-center p-4">
+        <div style="max-height: min(88dvh, 660px);" class="bg-white w-full max-w-md rounded-3xl animate-slide-up shadow-2xl border-2 border-orange-400 flex flex-col overflow-hidden my-auto">
+            <div class="px-5 pt-4 pb-3 border-b border-slate-100 shrink-0 relative text-center">
+                <button type="button" onclick="closeModal('modal-merchant-order-popup')" aria-label="Tutup sementara popup pesanan" title="Minimalkan" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center"><i class="fas fa-times text-xs"></i></button>
+                <span class="bg-orange-100 text-orange-800 text-xs font-extrabold px-3 py-1 rounded-full uppercase animate-pulse inline-block">Pesanan Food Terverifikasi Admin!</span>
+                <h3 id="merch-popup-title" class="text-base font-extrabold text-slate-900 mt-2 px-6 truncate">Pesanan Baru</h3>
+                <p id="merch-popup-trxid" class="text-[11px] font-mono text-slate-500 truncate">TRX: -</p>
             </div>
 
-            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs">
-                <div id="merch-popup-items" class="space-y-1.5"></div>
-                <div id="merch-popup-note-box" class="hidden p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold"></div>
-                <div class="pt-2 border-t border-slate-200 flex items-center justify-between font-extrabold text-sm text-emerald-700">
-                    <span>Subtotal Makanan</span>
-                    <span id="merch-popup-subtotal">Rp 0</span>
+            <div class="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3">
+                <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2 text-xs">
+                    <div id="merch-popup-items" class="space-y-1.5"></div>
+                    <div id="merch-popup-note-box" class="hidden p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold"></div>
+                    <div class="pt-2 border-t border-slate-200 flex items-center justify-between font-extrabold text-sm text-emerald-700">
+                        <span>Subtotal Makanan</span>
+                        <span id="merch-popup-subtotal">Rp 0</span>
+                    </div>
+                </div>
+
+                <div id="merch-popup-proof-box" class="hidden space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
+                        <button type="button" onclick="openChatImageZoom(document.getElementById('merch-popup-proof-img')?.src, 'Bukti Transfer dari Admin')" class="text-[11px] font-extrabold text-blue-600 hover:underline shrink-0">Perbesar</button>
+                    </div>
+                    <div onclick="openChatImageZoom(document.getElementById('merch-popup-proof-img')?.src, 'Bukti Transfer dari Admin')" style="height: 144px; max-height: 144px;" class="w-full rounded-xl bg-slate-900 border border-slate-200 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer">
+                        <img id="merch-popup-proof-img" src="" alt="Bukti Bayar dari Admin" style="max-width: 100%; max-height: 132px; width: auto; height: auto; object-fit: contain; display: block;">
+                    </div>
                 </div>
             </div>
 
-            <div id="merch-popup-proof-box" class="hidden space-y-1">
-                <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
-                <img id="merch-popup-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar dari Admin" class="w-full max-h-40 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
-            </div>
-
-            <div class="pt-1">
+            <div class="px-5 py-3.5 bg-white border-t border-slate-200 shrink-0">
                 <div id="merch-popup-swipe-container" class="swipe-container">
                     <div id="merch-popup-swipe-track" class="swipe-track" style="background: linear-gradient(90deg, #ea580c, #c2410c);"></div>
                     <div id="merch-popup-swipe-thumb" class="swipe-thumb"><i class="fas fa-angles-right animate-chevron-nudge"></i></div>
@@ -2380,7 +2406,7 @@
 
     <!-- 12C. LACI DETAIL TRANSAKSI AKTIF MERCHANT -->
     <div id="modal-merchant-order-drawer" class="hidden fixed inset-0 bg-slate-950/75 z-[67] flex items-end justify-center" onclick="closeMerchantTransactionDrawerAnimated()">
-        <div id="merch-drawer-sheet" class="bg-white w-full max-w-md rounded-t-[2rem] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden transition-transform duration-300" style="transform: translateY(100%);" onclick="event.stopPropagation()">
+        <div id="merch-drawer-sheet" class="bg-white w-full max-w-md rounded-t-[2rem] shadow-2xl flex flex-col overflow-hidden transition-transform duration-300" style="transform: translateY(100%); max-height: min(88dvh, 720px);" onclick="event.stopPropagation()">
             <div id="merch-drawer-drag-area" class="bg-slate-900 text-white pt-2.5 pb-3.5 px-5 select-none touch-none cursor-grab active:cursor-grabbing shrink-0">
                 <div class="w-12 h-1.5 rounded-full bg-slate-500/80 mx-auto mb-3"></div>
                 <div class="flex items-center justify-between gap-2.5">
@@ -2434,8 +2460,13 @@
                 </div>
 
                 <div id="merch-drawer-proof-box" class="hidden bg-white rounded-2xl p-3.5 border border-slate-200 space-y-2">
-                    <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
-                    <img id="merch-drawer-proof-img" src="" onclick="openChatImageZoom(this.src)" alt="Bukti Bayar dari Admin" class="w-full max-h-44 object-contain rounded-xl bg-slate-900 cursor-pointer border border-slate-200">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] font-bold text-emerald-700">Bukti Pembayaran dari Admin Kontrol:</p>
+                        <button type="button" onclick="openChatImageZoom(document.getElementById('merch-drawer-proof-img')?.src, 'Bukti Transfer dari Admin')" class="text-[11px] font-extrabold text-blue-600 hover:underline shrink-0">Perbesar</button>
+                    </div>
+                    <div onclick="openChatImageZoom(document.getElementById('merch-drawer-proof-img')?.src, 'Bukti Transfer dari Admin')" style="height: 152px; max-height: 152px;" class="w-full rounded-xl bg-slate-900 border border-slate-200 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer">
+                        <img id="merch-drawer-proof-img" src="" alt="Bukti Bayar dari Admin" style="max-width: 100%; max-height: 140px; width: auto; height: auto; object-fit: contain; display: block;">
+                    </div>
                 </div>
             </div>
 
@@ -2515,12 +2546,14 @@
             const merchAddBtn = document.getElementById('btn-merchant-add-menu');
             const modalIdsToHideFloat = [
                 'modal-active-detail', 'modal-chat-drawer', 'modal-voice-call',
-                'modal-delivery-proof', 'modal-activity', 'modal-chat-contacts',
-                'modal-chat-history-popup', 'modal-driver-photo-required',
-                'modal-driver-pending-activation', 'modal-merchant-pending-activation',
-                'modal-food-home', 'modal-food-item-detail', 'modal-food-cart-switch',
-                'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris',
-                'modal-food-progress', 'modal-merchant-menu-form', 'modal-merchant-order-popup',
+                'modal-delivery-proof', 'modal-chat-image-zoom', 'modal-activity',
+                'modal-chat-contacts', 'modal-chat-history-popup', 'modal-topup',
+                'modal-account-history', 'modal-trx-detail', 'modal-order-form', 'modal-cs',
+                'modal-driver-photo-required', 'modal-driver-pending-activation',
+                'modal-merchant-pending-activation', 'modal-food-home',
+                'modal-food-item-detail', 'modal-food-cart-switch', 'modal-food-checkout',
+                'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress',
+                'modal-merchant-menu-form', 'modal-merchant-order-popup',
                 'modal-merchant-active-orders', 'modal-merchant-order-drawer',
                 'modal-merchant-register-form', 'modal-merchant-auth', 'modal-square-cropper'
             ];
@@ -2530,10 +2563,7 @@
             }
             if (merchAddBtn) {
                 const merchViewHidden = document.getElementById('view-merchant')?.classList.contains('hidden');
-                const extraHide = !document.getElementById('modal-topup')?.classList.contains('hidden') ||
-                    !document.getElementById('modal-account-history')?.classList.contains('hidden') ||
-                    !document.getElementById('modal-cs')?.classList.contains('hidden');
-                merchAddBtn.classList.toggle('hidden', Boolean(merchViewHidden || anyOverlayOpen || extraHide));
+                merchAddBtn.classList.toggle('hidden', Boolean(merchViewHidden || anyOverlayOpen));
             }
         };
         window.syncMerchantSettingsMenuButton = function() {
@@ -2570,7 +2600,7 @@
                 }
                 if (typeof resetChatUnreadCount === 'function') resetChatUnreadCount();
             }
-            if (id === 'modal-dialog') {
+            if (id === 'modal-dialog' || id === 'modal-merchant-order-popup') {
                 const incOpen = !document.getElementById('modal-incoming-order')?.classList.contains('hidden');
                 const callBtnVisible = !document.getElementById('modal-voice-call')?.classList.contains('hidden') &&
                     !document.getElementById('btn-answer-call')?.classList.contains('hidden');
@@ -3955,7 +3985,7 @@
 
         function isCurrentAccountExemptFromForceUpdate(rawDoc = null) {
             const myRole = String(appState.role || '').trim().toLowerCase();
-            if ((myRole !== 'driver' && myRole !== 'passenger') || !appState.userData || typeof appState.userData !== 'object') {
+            if ((myRole !== 'driver' && myRole !== 'passenger' && myRole !== 'merchant') || !appState.userData || typeof appState.userData !== 'object') {
                 return false;
             }
             if (appState.userData.exemptForceUpdate === true) return true;
@@ -3975,7 +4005,9 @@
                 const keyList = Array.isArray(cfg.exemptAccountKeys) ? cfg.exemptAccountKeys : [];
                 const roleIds = myRole === 'driver'
                     ? (Array.isArray(cfg.exemptDriverIds) ? cfg.exemptDriverIds : [])
-                    : (Array.isArray(cfg.exemptPassengerIds) ? cfg.exemptPassengerIds : []);
+                    : (myRole === 'merchant'
+                        ? (Array.isArray(cfg.exemptMerchantIds) ? cfg.exemptMerchantIds : [])
+                        : (Array.isArray(cfg.exemptPassengerIds) ? cfg.exemptPassengerIds : []));
                 const genericIds = Array.isArray(cfg.exemptIds) ? cfg.exemptIds : [];
 
                 const hasKeyMatch = keyList.some(k => {
@@ -4021,6 +4053,9 @@
             if (targetRole === 'passenger' && appState.role !== 'passenger') {
                 return null;
             }
+            if (targetRole === 'merchant' && appState.role !== 'merchant') {
+                return null;
+            }
 
             const { code: curCode, name: curName } = getAppVersionInfo();
             const targetCode = Number(rawDoc.latestVersionCode ?? rawDoc.driverVersionCode ?? rawDoc.versionCode ?? rawDoc.minVersionCode ?? 0) || 0;
@@ -4042,12 +4077,16 @@
 
             const defaultTitle = targetRole === 'passenger'
                 ? 'Update Aplikasi Penumpang Wajib'
-                : (targetRole === 'all' ? 'Update Aplikasi Gageh Surian Wajib' : 'Update Aplikasi Driver Wajib');
+                : (targetRole === 'merchant'
+                    ? 'Update Aplikasi Mitra Merchant Wajib'
+                    : (targetRole === 'all' ? 'Update Aplikasi Gageh Surian Wajib' : 'Update Aplikasi Driver Wajib'));
             const defaultMessage = targetRole === 'passenger'
                 ? 'Admin Kontrol mewajibkan penumpang memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.'
-                : (targetRole === 'all'
-                    ? 'Admin Kontrol mewajibkan seluruh pengguna memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.'
-                    : 'Admin Kontrol mewajibkan driver memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.');
+                : (targetRole === 'merchant'
+                    ? 'Admin Kontrol mewajibkan mitra merchant memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.'
+                    : (targetRole === 'all'
+                        ? 'Admin Kontrol mewajibkan seluruh pengguna memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.'
+                        : 'Admin Kontrol mewajibkan driver memperbarui aplikasi ke versi terbaru agar dapat terus digunakan.'));
             return {
                 showIcon: true,
                 blockApp: !!(mandatoryFlag && (targetRole === 'all' || targetRole === appState.role || rawDoc.forceAll === true)),
@@ -4088,6 +4127,7 @@
             const landingBtn = document.getElementById('btn-header-update-landing');
             const paxBtn = document.getElementById('btn-header-update-pax');
             const drvBtn = document.getElementById('btn-header-update-drv');
+            const merchBtn = document.getElementById('btn-header-update-merch');
             const modalEl = document.getElementById('modal-force-update');
 
             if (!activeCmd) {
@@ -4095,6 +4135,7 @@
                 landingBtn?.classList.add('hidden');
                 paxBtn?.classList.add('hidden');
                 drvBtn?.classList.add('hidden');
+                merchBtn?.classList.add('hidden');
                 modalEl?.classList.add('hidden');
                 return false;
             }
@@ -4103,6 +4144,7 @@
             landingBtn?.classList.remove('hidden');
             paxBtn?.classList.remove('hidden');
             drvBtn?.classList.remove('hidden');
+            merchBtn?.classList.remove('hidden');
 
             if (activeCmd.blockApp && !isAppMaintenanceActive) {
                 const titleEl = document.getElementById('force-update-title');
@@ -4151,16 +4193,23 @@
                         if (allowedServers.length > 0 && !allowedServers.includes(myServer)) return;
                     }
 
-                    const rawImg = item.imageUrl || item.imageData || item.image || item.bannerUrl || item.photoUrl || item.posterUrl || item.img || '';
+                    const rawVideo = item.videoUrl || item.videoData || item.mediaVideoUrl || '';
+                    const rawImg = item.imageUrl || item.imageData || item.image || item.bannerUrl || item.photoUrl || item.posterUrl || item.img || item.mediaUrl || '';
+                    const isVideoSrc = (u) => {
+                        const s = String(u || '').trim();
+                        return /^data:video\//i.test(s) || /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(s);
+                    };
+                    const videoSrc = String(rawVideo || (isVideoSrc(rawImg) ? rawImg : '') || (isVideoSrc(item.url) ? item.url : '')).trim();
                     const fallbackUrlImg = (!rawImg && typeof item.url === 'string' && (/^data:image\//i.test(item.url) || /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(item.url))) ? item.url : '';
-                    const imageSrc = String(rawImg || fallbackUrlImg).trim();
+                    const imageSrc = videoSrc ? '' : String(rawImg || fallbackUrlImg).trim();
                     const title = String(item.title || '').trim();
                     const message = String(item.message || item.caption || item.description || '').trim();
-                    if (!imageSrc && !title && !message) return;
+                    if (!imageSrc && !videoSrc && !title && !message) return;
 
                     out.push({
                         id: String(item.id || docObj.id || '') + idxSuffix,
                         imageSrc,
+                        videoSrc,
                         title,
                         message,
                         linkUrl: String(item.linkUrl || item.actionUrl || '').trim(),
@@ -4209,6 +4258,7 @@
 
             const item = activeBroadcastList[currentBroadcastIndex];
             const imgEl = document.getElementById('broadcast-img');
+            const vidEl = document.getElementById('broadcast-video');
             const posterEl = document.getElementById('broadcast-text-poster');
             const posterTitleEl = document.getElementById('broadcast-poster-title');
             const posterMsgEl = document.getElementById('broadcast-poster-message');
@@ -4220,15 +4270,50 @@
             const nextBtn = document.getElementById('btn-broadcast-next');
             const dotsEl = document.getElementById('broadcast-dots');
 
+            const stopVideoEl = () => {
+                if (vidEl) {
+                    try { vidEl.pause(); } catch (_) {}
+                    vidEl.classList.add('hidden');
+                    vidEl.removeAttribute('src');
+                }
+            };
+
             const showTextPoster = () => {
                 imgEl?.classList.add('hidden');
+                stopVideoEl();
                 capBar?.classList.add('hidden');
                 if (posterTitleEl) posterTitleEl.innerText = item.title || 'Info Gageh Surian';
                 if (posterMsgEl) posterMsgEl.innerText = item.message || '';
                 posterEl?.classList.remove('hidden');
             };
 
-            if (item.imageSrc && imgEl) {
+            if (item.videoSrc && vidEl) {
+                posterEl?.classList.add('hidden');
+                imgEl?.classList.add('hidden');
+                vidEl.classList.remove('hidden');
+                if (vidEl.getAttribute('src') !== item.videoSrc) {
+                    vidEl.src = item.videoSrc;
+                }
+                vidEl.play?.().catch?.(() => {});
+                vidEl.onerror = () => {
+                    if (item.title || item.message) {
+                        item.videoSrc = '';
+                        showTextPoster();
+                        return;
+                    }
+                    activeBroadcastList.splice(currentBroadcastIndex, 1);
+                    if (!activeBroadcastList.length) closeBroadcastModal();
+                    else renderBroadcastCarousel();
+                };
+                if (item.title || item.message) {
+                    if (titleEl) titleEl.innerText = item.title;
+                    if (msgEl) msgEl.innerText = item.message;
+                    capBar?.classList.remove('hidden');
+                } else {
+                    capBar?.classList.add('hidden');
+                }
+            } else if (item.imageSrc && imgEl) {
+                stopVideoEl();
                 posterEl?.classList.add('hidden');
                 imgEl.classList.remove('hidden');
                 imgEl.src = item.imageSrc;
@@ -4345,6 +4430,10 @@
 
         window.closeBroadcastModal = () => {
             stopBroadcastAutoCloseTimer();
+            const vidEl = document.getElementById('broadcast-video');
+            if (vidEl) {
+                try { vidEl.pause(); } catch (_) {}
+            }
             document.getElementById('modal-broadcast')?.classList.add('hidden');
         };
 
@@ -9747,7 +9836,7 @@
             if (item.category === 'Top Up Saldo') {
                 const isMerchTopup = String(item.accountRole || '').toLowerCase() === 'merchant' || Boolean(item.merchantId);
                 const idDisplay = isMerchTopup ? (item.merchantId || item.accountId || '-') : (item.driverId || item.accountId || '-');
-                const proofHtml = item.proofImage ? `<div class="pt-1"><span class="text-slate-400 block mb-1">Bukti Transfer:</span><img src="${item.proofImage}" alt="Bukti Transfer" class="w-full max-h-48 object-contain rounded-xl border border-slate-200 bg-slate-900"></div>` : '';
+                const proofHtml = item.proofImage ? `<div data-proof-wrap class="pt-1"><div class="flex items-center justify-between mb-1"><span class="text-slate-400">Bukti Transfer:</span><button type="button" onclick="openChatImageZoom(this.closest('[data-proof-wrap]')?.querySelector('img')?.src, 'Bukti Transfer Top Up')" class="text-[11px] font-bold text-blue-600 hover:underline">Perbesar</button></div><div onclick="openChatImageZoom(this.querySelector('img')?.src, 'Bukti Transfer Top Up')" style="height: 152px; max-height: 152px;" class="w-full rounded-xl border border-slate-200 bg-slate-900 flex items-center justify-center overflow-hidden p-1.5 cursor-pointer"><img src="${escapeHtml(item.proofImage)}" alt="Bukti Transfer" style="max-width: 100%; max-height: 140px; width: auto; height: auto; object-fit: contain; display: block;"></div></div>` : '';
                 container.innerHTML = `<div class="p-3 bg-slate-50 rounded-xl space-y-2"><p><span class="text-slate-400 block">ID Transaksi:</span><strong class="font-mono">${item.trxId || '-'}</strong></p><p><span class="text-slate-400 block">${isMerchTopup ? 'ID Merchant' : 'ID Driver'}:</span><strong class="font-mono">${escapeHtml(idDisplay)}</strong></p><p><span class="text-slate-400 block">Jenis:</span><strong>Top Up Saldo ${isMerchTopup ? 'Merchant' : 'Mitra Driver'}</strong></p><p><span class="text-slate-400 block">Nominal:</span><strong class="text-emerald-600 text-sm">Rp ${formatRupiah(item.amount || 0)}</strong></p><p><span class="text-slate-400 block">Status:</span><strong>${String(item.status || '-').toUpperCase()}</strong></p><p><span class="text-slate-400 block">Waktu:</span><strong>${new Date(item.createdAt || Date.now()).toLocaleString('id-ID')}</strong></p>${proofHtml}</div>`;
             } else if (isFoodOrderService(item)) {
                 const itemsHtml = Array.isArray(item.items)
@@ -11533,8 +11622,10 @@
             }
         }
 
-        window.openChatImageZoom = (src) => {
+        window.openChatImageZoom = (src, title = 'Pratinjau Gambar') => {
             if (!src) return;
+            const titleEl = document.getElementById('chat-zoom-title');
+            if (titleEl) titleEl.innerText = title || 'Pratinjau Gambar';
             document.getElementById('chat-zoom-img').src = src;
             openModal('modal-chat-image-zoom');
         };

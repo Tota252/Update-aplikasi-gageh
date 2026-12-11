@@ -499,11 +499,12 @@ object BackgroundFirestorePoller {
         if (readString(fields, "status").trim().lowercase() == "inactive") return
         val roleLower = session.role.trim().lowercase()
         val userIdLower = session.userId.trim().lowercase()
-        if ((roleLower == "driver" || roleLower == "passenger") && userIdLower.isNotBlank()) {
+        if ((roleLower == "driver" || roleLower == "passenger" || roleLower == "merchant") && userIdLower.isNotBlank()) {
             val exemptKeys = readStringArray(fields, "exemptAccountKeys").map { it.trim().lowercase() }
             val roleExemptIds = when (roleLower) {
                 "driver" -> readStringArray(fields, "exemptDriverIds")
                 "passenger" -> readStringArray(fields, "exemptPassengerIds")
+                "merchant" -> readStringArray(fields, "exemptMerchantIds")
                 else -> emptyList()
             }.map { it.trim().lowercase() }
             val genericExemptIds = readStringArray(fields, "exemptIds").map { it.trim().lowercase() }
@@ -548,6 +549,7 @@ object BackgroundFirestorePoller {
             if (SessionPrefs.markEventSeen(context, updKey) && !SessionPrefs.isAppForeground) {
                 val defaultTitle = when (targetRole) {
                     "passenger" -> "Update Aplikasi Penumpang Wajib"
+                    "merchant" -> "Update Aplikasi Mitra Merchant Wajib"
                     "all" -> "Update Aplikasi Gageh Surian Wajib"
                     else -> "Update Aplikasi Driver Wajib"
                 }
