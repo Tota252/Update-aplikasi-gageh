@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.2",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Fitur Food, Mitra Merchant & Notifikasi Layar Kunci",
-  "message": "Penambahan layanan pesan makanan lengkap (Penumpang, Driver, Merchant & QRIS Admin), registrasi & manajemen Mitra Merchant, serta notifikasi order layar kunci."
+  "title": "Optimasi Kuota & Stabilitas Notifikasi",
+  "message": "Pembaruan penghematan kuota baca/tulis database tanpa mengubah alur kerja serta menjaga keandalan notifikasi driver & merchant."
 }

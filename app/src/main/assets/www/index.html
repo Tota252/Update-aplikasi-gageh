@@ -2749,6 +2749,11 @@
                 try {
                     db.settings({ experimentalAutoDetectLongPolling: true });
                 } catch (_) {}
+                try {
+                    if (typeof db.enablePersistence === 'function') {
+                        db.enablePersistence({ synchronizeTabs: false }).catch(() => {});
+                    }
+                } catch (_) {}
             }
         } catch (err) {
             console.error("Firebase Init Error:", err);
@@ -3948,8 +3953,49 @@
             }, { fallbackId: 'btn-refresh-maintenance', loadingText: 'Memeriksa...' });
         };
 
+        function isCurrentAccountExemptFromForceUpdate(rawDoc = null) {
+            const myRole = String(appState.role || '').trim().toLowerCase();
+            if ((myRole !== 'driver' && myRole !== 'passenger') || !appState.userData || typeof appState.userData !== 'object') {
+                return false;
+            }
+            if (appState.userData.exemptForceUpdate === true) return true;
+            const myIds = [appState.userData.id, appState.userData.docId, appState.userData.uid]
+                .map(v => String(v || '').trim().toLowerCase())
+                .filter(Boolean);
+            if (!myIds.length) return false;
+
+            const docsToCheck = [];
+            if (rawDoc && typeof rawDoc === 'object') docsToCheck.push(rawDoc);
+            const drvUpdDoc = globalConfigUpdateDocs['app_config:driver_update'];
+            if (drvUpdDoc && typeof drvUpdDoc === 'object' && drvUpdDoc !== rawDoc) {
+                docsToCheck.push(drvUpdDoc);
+            }
+
+            return docsToCheck.some(cfg => {
+                const keyList = Array.isArray(cfg.exemptAccountKeys) ? cfg.exemptAccountKeys : [];
+                const roleIds = myRole === 'driver'
+                    ? (Array.isArray(cfg.exemptDriverIds) ? cfg.exemptDriverIds : [])
+                    : (Array.isArray(cfg.exemptPassengerIds) ? cfg.exemptPassengerIds : []);
+                const genericIds = Array.isArray(cfg.exemptIds) ? cfg.exemptIds : [];
+
+                const hasKeyMatch = keyList.some(k => {
+                    const low = String(k || '').trim().toLowerCase();
+                    if (!low) return false;
+                    return myIds.some(id => low === `${myRole}:${id}` || low === id);
+                });
+                if (hasKeyMatch) return true;
+
+                const hasRoleMatch = roleIds.concat(genericIds).some(k => {
+                    const low = String(k || '').trim().toLowerCase();
+                    return !!low && myIds.includes(low);
+                });
+                return hasRoleMatch;
+            });
+        }
+
         function evaluateUpdateRecord(rawDoc, docId = '') {
             if (!rawDoc || typeof rawDoc !== 'object') return null;
+            if (isCurrentAccountExemptFromForceUpdate(rawDoc)) return null;
             if (String(docId).startsWith('server_configs:')) {
                 const cfgServer = String(rawDoc.serverId || docId.split(':')[1] || '').trim();
                 const myServer = getActiveAccountServer();
@@ -4438,7 +4484,7 @@
         function startAdminStatusNotificationListener() {
             if (!db) return;
             if (!unsubStatusNotifications) {
-                unsubStatusNotifications = getPublicCol('status_notifications').onSnapshot((snapshot) => {
+                unsubStatusNotifications = getPublicCol('status_notifications').where('active', '==', true).onSnapshot((snapshot) => {
                     const list = [];
                     snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
                     list.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
@@ -4453,7 +4499,7 @@
         function startAdminBroadcastAndUpdateListeners() {
             if (!db) return;
             if (!unsubBroadcasts) {
-                unsubBroadcasts = getPublicCol('broadcasts').onSnapshot((snapshot) => {
+                unsubBroadcasts = getPublicCol('broadcasts').orderBy('createdAt', 'desc').limit(15).onSnapshot((snapshot) => {
                     const rawList = [];
                     snapshot.forEach(d => rawList.push({ id: d.id, ...d.data() }));
                     const prevCount = activeBroadcastList.length;
@@ -4507,7 +4553,7 @@
             if (!db || isLoggingOut || !appState.role || !appState.userData?.id) return;
             const now = Date.now();
             if (!force && inFlightFastSyncPromise) return inFlightFastSyncPromise;
-            if (!force && (now - lastFastSyncMs) < 3500) return;
+            if (!force && (now - lastFastSyncMs) < 15000) return;
             lastFastSyncMs = now;
             inFlightFastSyncPromise = (async () => {
                 try {
@@ -4515,27 +4561,39 @@
                     const userId = appState.userData.id;
                     const role = appState.role;
                     const col = role === 'driver' ? 'drivers' : (role === 'merchant' ? 'merchants' : 'passengers');
+                    const hasLiveOrderSub = (role === 'driver' && Boolean(unsubOrders && unsubDriverAssignedOrders)) ||
+                        (role === 'merchant' && Boolean(unsubMerchantOrders)) ||
+                        (role === 'passenger' && Boolean(unsubPassengerOrdersWatch || unsubOrders));
+                    const needOrderFetch = force || !hasLiveOrderSub;
 
                     const tasks = [
                         getPublicDoc(col, userId).get().catch(() => null)
                     ];
-                    if (role === 'driver') {
-                        tasks.push(getPublicCol('orders').where('driverId', '==', userId).get().catch(() => null));
-                        tasks.push(getPublicCol('orders').where('targetDriverId', '==', userId).get().catch(() => null));
-                        tasks.push(runFirestoreQueryViaRest('drivers', 'id', 'EQUAL', { stringValue: String(userId) }, 1, 3500).then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null).catch(() => null));
-                    } else if (role === 'merchant') {
-                        tasks.push(getPublicCol('orders').where('merchantId', '==', userId).get().catch(() => null));
-                        tasks.push(Promise.resolve(null));
-                        tasks.push(runFirestoreQueryViaRest('merchants', 'id', 'EQUAL', { stringValue: String(userId) }, 1, 3500).then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null).catch(() => null));
+                    if (needOrderFetch) {
+                        if (role === 'driver') {
+                            tasks.push(getPublicCol('orders').where('driverId', '==', userId).get().catch(() => null));
+                            tasks.push(getPublicCol('orders').where('targetDriverId', '==', userId).get().catch(() => null));
+                        } else if (role === 'merchant') {
+                            tasks.push(getPublicCol('orders').where('merchantId', '==', userId).get().catch(() => null));
+                            tasks.push(Promise.resolve(null));
+                        } else {
+                            tasks.push(getPublicCol('orders').where('paxId', '==', userId).get().catch(() => null));
+                            tasks.push(Promise.resolve(null));
+                        }
                     } else {
-                        tasks.push(getPublicCol('orders').where('paxId', '==', userId).get().catch(() => null));
                         tasks.push(Promise.resolve(null));
                         tasks.push(Promise.resolve(null));
                     }
 
-                    const [profSnap, ownedOrdersSnap, targetedOrdersSnap, restDriverDoc] = await Promise.all(tasks);
+                    const [profSnap, ownedOrdersSnap, targetedOrdersSnap] = await Promise.all(tasks);
 
                     const profFromCache = Boolean(profSnap?.metadata?.fromCache);
+                    let restDriverDoc = null;
+                    if ((role === 'driver' || role === 'merchant') && (!profSnap || !profSnap.exists || profFromCache)) {
+                        restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 3500)
+                            .then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null)
+                            .catch(() => null);
+                    }
                     const serverDriverObj = restDriverDoc || (profSnap && profSnap.exists && !profFromCache ? profSnap.data() : null);
                     const resolvedProfileObj = serverDriverObj || (profSnap && profSnap.exists ? profSnap.data() : null);
 
@@ -6041,12 +6099,12 @@
             if (!forceSync && !statusChanged) {
                 if (appState.role === 'driver' && appState.userData.isOnline) {
                     if (driverHasOngoingTx) {
-                        if (!((movedMeters >= 20 && elapsedMs >= 15000) || elapsedMs >= 45000)) return;
+                        if (!((movedMeters >= 30 && elapsedMs >= 20000) || elapsedMs >= 60000)) return;
                     } else {
-                        if (!((movedMeters >= 35 && elapsedMs >= 30000) || elapsedMs >= 90000)) return;
+                        if (!((movedMeters >= 50 && elapsedMs >= 45000) || elapsedMs >= 150000)) return;
                     }
                 } else {
-                    if (!((movedMeters >= 50 && elapsedMs >= 45000) || elapsedMs >= 120000)) return;
+                    if (!((movedMeters >= 80 && elapsedMs >= 60000) || elapsedMs >= 240000)) return;
                 }
             }
             lastTelemetrySyncMs = nowMs;
@@ -6545,7 +6603,7 @@
 
             ensureFirebaseAuth().then(async () => {
                 startAdminBroadcastAndUpdateListeners();
-                if (typeof startPublicFoodListeners === 'function') startPublicFoodListeners();
+                if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
                 evaluateAdminUpdateState();
                 if (appState.role && appState.userData?.id) {
                     await fastSyncStateFromFirebase(true);
@@ -6739,7 +6797,7 @@
             }
             evaluateAdminUpdateState();
             schedulePostStartFcmSync();
-            if (typeof startPublicFoodListeners === 'function') startPublicFoodListeners();
+            if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
             if (typeof renderFoodConfigUiState === 'function') renderFoodConfigUiState();
             const recentlySaved = fromCacheRestore && appState.lastSavedAt && (Date.now() - appState.lastSavedAt) < 90000;
             if (!recentlySaved) syncAccountTelemetryToAdmin(true);
@@ -6782,36 +6840,6 @@
             listenPassengerDocDeletion();
             listenPassengerOrders();
             listenPassengerReactivatedOrders();
-            if (!appState.activeOrderId && db && appState.userData?.id) {
-                ensureFirebaseAuth().then(() => getPublicCol('orders').where('paxId', '==', appState.userData.id).get()).then((snap) => {
-                    if (!snap || appState.activeOrderId) return;
-                    let found = null;
-                    snap.forEach((docSnap) => {
-                        const o = docSnap.data();
-                        if (o && ['searching', 'accepted', 'arrived'].includes(o.status) && !hasPersistentSeenEvent(`food-finished-${o.trxId}`)) {
-                            found = o;
-                        }
-                    });
-                    if (found) {
-                        appState.activeOrderId = found.trxId;
-                        appState.activeOrderData = found;
-                        saveSessionState();
-                        if (found.status === 'searching') {
-                            document.getElementById('pax-searching-box')?.classList.remove('hidden');
-                            startPassengerOfferWatchdog(found);
-                        } else {
-                            updateActiveDrawerUI(found);
-                            startGlobalActiveChatNotificationListener(found.trxId);
-                            listenIncomingCalls(found.trxId);
-                            if (isFoodOrderService(found) && typeof syncPassengerFoodModalForOrder === 'function') {
-                                syncPassengerFoodModalForOrder(found, false);
-                            }
-                        }
-                        syncActiveTransactionLockUI();
-                        listenPassengerOrders();
-                    }
-                }).catch(() => {});
-            }
             syncActiveTransactionLockUI();
             processAdminStatusNotifications(cachedAdminStatusNotifs);
             if (appState.activeOrderId) listenIncomingCalls(appState.activeOrderId);
@@ -9526,6 +9554,7 @@
                     await Promise.all([
                         writeOrderDocFast(order.trxId, {
                             status: 'accepted',
+                            targetDriverId: null,
                             driverId: appState.userData.id,
                             driverName: appState.userData.name,
                             driverPlat: appState.userData.plat,
@@ -12439,6 +12468,9 @@
             }).join('');
         }
 
+        let activityCacheMeta = { key: '', at: 0 };
+        let chatPartnersCacheMeta = { key: '', at: 0 };
+
         window.openActivityMenu = async (btnEl = null) => {
             if (!appState.userData || !appState.role) return;
             activeActivityFilter = 'all';
@@ -12453,6 +12485,11 @@
             renderActivityFilterBar();
             openModal('modal-activity');
             const listEl = document.getElementById('activity-list');
+            const cacheKey = `${appState.role}:${appState.userData.id}:${appState.activeOrderId || ''}`;
+            if (!btnEl && activityItemsCache.length > 0 && activityCacheMeta.key === cacheKey && (Date.now() - activityCacheMeta.at) < 45000) {
+                renderActivityList();
+                return;
+            }
             if (listEl) listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">Memuat seluruh aktivitas transaksi...</p>';
 
             await window.withFirebaseButtonLoading(btnEl, async () => {
@@ -12501,6 +12538,7 @@
                     }
                     combined.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                     activityItemsCache = combined;
+                    activityCacheMeta = { key: cacheKey, at: Date.now() };
                     renderActivityList();
                 } catch (_) {
                     if (listEl) listEl.innerHTML = '<p class="text-xs text-rose-500 text-center py-8">Gagal memuat aktivitas. Periksa koneksi internet Anda.</p>';
@@ -12522,6 +12560,11 @@
             if (searchEl) searchEl.value = '';
             openModal('modal-chat-contacts');
             const listEl = document.getElementById('chat-contacts-list');
+            const cacheKey = `${appState.role}:${appState.userData.id}:${appState.activeOrderId || ''}`;
+            if (!btnEl && chatPartnersCache.length > 0 && chatPartnersCacheMeta.key === cacheKey && (Date.now() - chatPartnersCacheMeta.at) < 45000) {
+                renderChatContactsList();
+                return;
+            }
             if (listEl) listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">Memuat daftar akun interaksi...</p>';
 
             await window.withFirebaseButtonLoading(btnEl, async () => {
@@ -12574,6 +12617,7 @@
                     });
                     partners.sort((a, b) => (b.latestTime || 0) - (a.latestTime || 0));
                     chatPartnersCache = partners;
+                    chatPartnersCacheMeta = { key: cacheKey, at: Date.now() };
                     renderChatContactsList();
 
                     if (appState.role !== 'driver') {
@@ -13083,7 +13127,9 @@
             }
         }
 
-        function startPublicFoodListeners() {
+        let lastFoodCatalogRefreshMs = 0;
+
+        function startPublicFoodConfigListener() {
             if (!db) return;
             if (!unsubFoodConfig) {
                 unsubFoodConfig = getPublicDoc('app_config', 'food_config').onSnapshot((snap) => {
@@ -13100,9 +13146,19 @@
                     renderFoodConfigUiState();
                 }, () => {});
             }
+            if (!foodScheduleTimer) {
+                foodScheduleTimer = setInterval(() => {
+                    renderFoodConfigUiState();
+                }, 30000);
+            }
+        }
+
+        function startPublicFoodListeners() {
+            if (!db) return;
+            startPublicFoodConfigListener();
 
             if (!unsubPublicMerchants) {
-                unsubPublicMerchants = getPublicCol('merchants').onSnapshot((snap) => {
+                unsubPublicMerchants = getPublicCol('merchants').where('isOnline', '==', true).onSnapshot((snap) => {
                     const nextMap = new Map();
                     if (snap) {
                         snap.forEach((docSnap) => {
@@ -13125,7 +13181,7 @@
             }
 
             if (!unsubPublicFoodMenus) {
-                unsubPublicFoodMenus = getPublicCol('food_menus').onSnapshot((snap) => {
+                unsubPublicFoodMenus = getPublicCol('food_menus').where('approvalStatus', '==', 'approved').onSnapshot((snap) => {
                     const list = [];
                     if (snap) {
                         snap.forEach((docSnap) => {
@@ -13143,12 +13199,6 @@
                     foodCatalogInitialized = true;
                     renderFoodCatalogLists();
                 }, () => {});
-            }
-
-            if (!foodScheduleTimer) {
-                foodScheduleTimer = setInterval(() => {
-                    renderFoodConfigUiState();
-                }, 30000);
             }
         }
 
@@ -13253,12 +13303,19 @@
         window.refreshFoodCatalog = async () => {
             startPublicFoodListeners();
             if (!db) return;
+            const now = Date.now();
+            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 45000) {
+                renderFoodConfigUiState();
+                renderFoodCatalogLists();
+                return;
+            }
+            lastFoodCatalogRefreshMs = now;
             try {
                 await ensureFirebaseAuth();
                 const [cfgSnap, mSnap, menuSnap] = await Promise.all([
                     getPublicDoc('app_config', 'food_config').get().catch(() => null),
-                    getPublicCol('merchants').get().catch(() => null),
-                    getPublicCol('food_menus').get().catch(() => null)
+                    getPublicCol('merchants').where('isOnline', '==', true).get().catch(() => null),
+                    getPublicCol('food_menus').where('approvalStatus', '==', 'approved').get().catch(() => null)
                 ]);
                 if (cfgSnap && cfgSnap.exists) {
                     const d = cfgSnap.data() || {};
@@ -14553,7 +14610,7 @@
             evaluateMerchantActivationLock(appState.userData);
             evaluateAdminUpdateState();
             schedulePostStartFcmSync();
-            startPublicFoodListeners();
+            startPublicFoodConfigListener();
 
             if (unsubMerchantDoc) { unsubMerchantDoc(); unsubMerchantDoc = null; }
             if (db && appState.userData?.id) {

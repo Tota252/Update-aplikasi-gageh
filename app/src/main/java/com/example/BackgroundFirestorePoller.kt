@@ -91,6 +91,9 @@ object BackgroundFirestorePoller {
     private var lastDriverRecoveryPollMs: Long = 0L
 
     @Volatile
+    private var lastMerchantRecoveryPollMs: Long = 0L
+
+    @Volatile
     private var activeRingingCallTrxId: String = ""
 
     @Volatile
@@ -176,10 +179,10 @@ object BackgroundFirestorePoller {
             lastOrderPollNote = ""
 
             val token = getOrFetchAnonymousToken(appCtx)
-            val shouldPollProfile = (nowMs - lastProfilePollMs) >= 20_000L
-            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= 45_000L
-            val shouldPollAppConfig = (nowMs - lastAppConfigPollMs) >= 300_000L
-            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= 45_000L
+            val shouldPollProfile = (nowMs - lastProfilePollMs) >= 90_000L
+            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= 180_000L
+            val shouldPollAppConfig = (nowMs - lastAppConfigPollMs) >= 900_000L
+            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= 180_000L
             val roleLower = session.role.trim().lowercase()
 
             val otaForceRequested = coroutineScope {
@@ -193,7 +196,7 @@ object BackgroundFirestorePoller {
                 } else null
 
                 if (roleLower == "driver") {
-                    val p1 = if (shouldPollProfile || !session.isOnline) {
+                    val p1 = if (shouldPollProfile) {
                         lastProfilePollMs = nowMs
                         async(Dispatchers.IO) { pollDriverProfile(appCtx, session, token) }
                     } else null
@@ -206,7 +209,7 @@ object BackgroundFirestorePoller {
                     p2?.await()
                     p3.await()
                 } else if (roleLower == "merchant") {
-                    val p1 = if (shouldPollProfile || !session.isOnline) {
+                    val p1 = if (shouldPollProfile) {
                         lastProfilePollMs = nowMs
                         async(Dispatchers.IO) { pollMerchantProfile(appCtx, session, token) }
                     } else null
@@ -354,7 +357,7 @@ object BackgroundFirestorePoller {
 
         if (remoteOnline || session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverHeartbeatMs >= 60_000L) {
+            if (nowMs - lastDriverHeartbeatMs >= 120_000L) {
                 lastDriverHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -428,7 +431,7 @@ object BackgroundFirestorePoller {
 
         if (session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerHeartbeatMs >= 60_000L) {
+            if (nowMs - lastPassengerHeartbeatMs >= 120_000L) {
                 lastPassengerHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -494,10 +497,28 @@ object BackgroundFirestorePoller {
     ) {
         if (hasExplicitFalse(fields, "active") || hasExplicitFalse(fields, "isActive")) return
         if (readString(fields, "status").trim().lowercase() == "inactive") return
+        val roleLower = session.role.trim().lowercase()
+        val userIdLower = session.userId.trim().lowercase()
+        if ((roleLower == "driver" || roleLower == "passenger") && userIdLower.isNotBlank()) {
+            val exemptKeys = readStringArray(fields, "exemptAccountKeys").map { it.trim().lowercase() }
+            val roleExemptIds = when (roleLower) {
+                "driver" -> readStringArray(fields, "exemptDriverIds")
+                "passenger" -> readStringArray(fields, "exemptPassengerIds")
+                else -> emptyList()
+            }.map { it.trim().lowercase() }
+            val genericExemptIds = readStringArray(fields, "exemptIds").map { it.trim().lowercase() }
+            val fullKey = "$roleLower:$userIdLower"
+            if (exemptKeys.any { it == fullKey || it == userIdLower } ||
+                roleExemptIds.any { it == userIdLower } ||
+                genericExemptIds.any { it == userIdLower }
+            ) {
+                return
+            }
+        }
         val targetRole = readString(fields, "targetRole").ifBlank { readString(fields, "role") }.trim().lowercase()
-        if (targetRole == "passenger" && session.role != "passenger") return
-        if (targetRole == "driver" && session.role != "driver") return
-        if (targetRole == "merchant" && session.role != "merchant") return
+        if (targetRole == "passenger" && roleLower != "passenger") return
+        if (targetRole == "driver" && roleLower != "driver") return
+        if (targetRole == "merchant" && roleLower != "merchant") return
 
         val forceUpdateFlag = readBoolean(fields, "forceUpdate") ||
             readBoolean(fields, "requireUpdate") ||
@@ -763,7 +784,7 @@ object BackgroundFirestorePoller {
 
         if (remoteOnline || session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverHeartbeatMs >= 60_000L) {
+            if (nowMs - lastDriverHeartbeatMs >= 120_000L) {
                 lastDriverHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -835,29 +856,48 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollMerchantOrders(context: Context, session: BackgroundSession, token: String?) {
-        val docs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 25)
-        if (docs == null) {
-            lastOrderPollNote = "merch_query_failed"
-            return
-        }
         var activeMerchOrderId = ""
         var activeMerchOrderStatus = ""
         var newVerifiedCount = 0
-        for (doc in docs) {
-            val fields = doc.optJSONObject("fields") ?: continue
-            val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
-            if (trxId.isBlank()) continue
-            val status = readString(fields, "status")
-            val foodStatus = readString(fields, "foodStatus")
 
-            if (status == "cancelled" || status == "completed" ||
-                foodStatus == "handed_to_courier" || foodStatus == "arrived" || foodStatus == "completed"
-            ) {
-                GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
-                continue
+        val currentTrackedId = session.activeOrderId
+        if (currentTrackedId.isNotBlank()) {
+            val activeRes = fetchDocumentWithStatus(context, "orders/$currentTrackedId", token)
+            if (activeRes.httpCode == 404) {
+                GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$currentTrackedId")
+            } else {
+                val f = activeRes.doc?.optJSONObject("fields")
+                if (f != null) {
+                    val st = readString(f, "status")
+                    val fs = readString(f, "foodStatus")
+                    if (st == "cancelled" || st == "completed" ||
+                        fs == "handed_to_courier" || fs == "courier_delivering" || fs == "arrived" || fs == "completed"
+                    ) {
+                        GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$currentTrackedId")
+                    } else if (fs == "admin_approved_preparing" || fs == "merchant_preparing") {
+                        activeMerchOrderId = currentTrackedId
+                        activeMerchOrderStatus = "accepted"
+                    }
+                }
             }
+        }
 
-            if (foodStatus == "admin_approved_preparing") {
+        val nowMs = System.currentTimeMillis()
+        val readyDocs = if (session.isOnline || currentTrackedId.isNotBlank()) {
+            runSingleFieldQuery(context, "orders", "foodStatus", "admin_approved_preparing", token, limit = 25)
+        } else null
+
+        if (readyDocs != null) {
+            for (doc in readyDocs) {
+                val fields = doc.optJSONObject("fields") ?: continue
+                if (readString(fields, "merchantId") != session.userId) continue
+                val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                if (trxId.isBlank()) continue
+                val status = readString(fields, "status")
+                if (status == "cancelled" || status == "completed") {
+                    GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                    continue
+                }
                 newVerifiedCount++
                 activeMerchOrderId = trxId
                 activeMerchOrderStatus = "accepted"
@@ -870,7 +910,7 @@ object BackgroundFirestorePoller {
                         put("serviceType", "Food")
                         put("merchantId", session.userId)
                         put("foodSubtotal", foodSubtotal)
-                        put("foodStatus", foodStatus)
+                        put("foodStatus", "admin_approved_preparing")
                         put("paxName", paxName)
                     }.toString()
                     GagehNotificationEngine.notify(
@@ -883,16 +923,74 @@ object BackgroundFirestorePoller {
                         type = "food_merchant_order"
                     )
                 }
-            } else if (foodStatus == "merchant_preparing") {
-                GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
-                if (activeMerchOrderId.isBlank()) {
-                    activeMerchOrderId = trxId
-                    activeMerchOrderStatus = "accepted"
+            }
+        }
+
+        if (activeMerchOrderId.isBlank() && (nowMs - lastMerchantRecoveryPollMs >= 180_000L)) {
+            lastMerchantRecoveryPollMs = nowMs
+            val recoveryDocs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 20)
+            if (recoveryDocs == null && readyDocs == null) {
+                lastOrderPollNote = "merch_query_failed"
+                return
+            }
+            if (recoveryDocs != null) {
+                for (doc in recoveryDocs) {
+                    val fields = doc.optJSONObject("fields") ?: continue
+                    val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                    if (trxId.isBlank()) continue
+                    val status = readString(fields, "status")
+                    val foodStatus = readString(fields, "foodStatus")
+                    if (status == "cancelled" || status == "completed" ||
+                        foodStatus == "handed_to_courier" || foodStatus == "courier_delivering" || foodStatus == "arrived" || foodStatus == "completed"
+                    ) {
+                        GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                        continue
+                    }
+                    if (foodStatus == "admin_approved_preparing") {
+                        newVerifiedCount++
+                        activeMerchOrderId = trxId
+                        activeMerchOrderStatus = "accepted"
+                        val foodSubtotal = readLong(fields, "foodSubtotal", 0L)
+                        val paxName = readString(fields, "paxName").ifBlank { "Pembeli" }
+                        val notifTag = "merch-order-$trxId"
+                        if (SessionPrefs.markEventSeen(context, notifTag) && !SessionPrefs.isAppForeground) {
+                            val merchPayload = JSONObject().apply {
+                                put("trxId", trxId)
+                                put("serviceType", "Food")
+                                put("merchantId", session.userId)
+                                put("foodSubtotal", foodSubtotal)
+                                put("foodStatus", foodStatus)
+                                put("paxName", paxName)
+                            }.toString()
+                            GagehNotificationEngine.notify(
+                                context,
+                                "Pesanan Food Masuk! Rp ${formatRupiah(foodSubtotal)}",
+                                "Pembayaran $paxName (TRX: $trxId) sudah diverifikasi Admin. Ketuk untuk segera siapkan pesanan!",
+                                notifTag,
+                                true,
+                                merchPayload,
+                                type = "food_merchant_order"
+                            )
+                        }
+                    } else if (foodStatus == "merchant_preparing") {
+                        GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                        if (activeMerchOrderId.isBlank()) {
+                            activeMerchOrderId = trxId
+                            activeMerchOrderStatus = "accepted"
+                        }
+                    }
                 }
             }
         }
-        SessionPrefs.updateTrackedOrder(context, activeMerchOrderId, activeMerchOrderStatus)
-        lastOrderPollNote = "merch_ready=$newVerifiedCount active=$activeMerchOrderId"
+
+        if (readyDocs != null || currentTrackedId.isNotBlank() || activeMerchOrderId.isNotBlank()) {
+            SessionPrefs.updateTrackedOrder(context, activeMerchOrderId, activeMerchOrderStatus)
+        }
+        lastOrderPollNote = if (!session.isOnline && currentTrackedId.isBlank() && readyDocs == null) {
+            "merch_offline"
+        } else {
+            "merch_ready=$newVerifiedCount active=$activeMerchOrderId"
+        }
     }
 
     private fun pollDriverOrders(context: Context, session: BackgroundSession, token: String?) {
@@ -933,7 +1031,7 @@ object BackgroundFirestorePoller {
             }
         } else {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverRecoveryPollMs >= 45_000L) {
+            if (nowMs - lastDriverRecoveryPollMs >= 180_000L) {
                 lastDriverRecoveryPollMs = nowMs
                 val myDocs = runSingleFieldQuery(context, "orders", "driverId", session.userId, token, limit = 50)
                 if (myDocs != null) {
@@ -971,8 +1069,12 @@ object BackgroundFirestorePoller {
             GagehNotificationEngine.cancelOrderNotification(context, currentActiveId)
         }
         if (currentActiveId.isBlank() && refreshedSession.activeOrderId.isBlank()) {
-            val searchingDocs = runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 30)
-                ?: runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 50)
+            if (!refreshedSession.isOnline) {
+                lastOrderPollNote = "offline_skip"
+                return
+            }
+            val searchingDocs = runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 15)
+                ?: runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 15)
             if (searchingDocs == null) {
                 lastOrderPollNote = "query_failed"
                 return
@@ -1025,7 +1127,7 @@ object BackgroundFirestorePoller {
         var trxId = session.activeOrderId
         if (trxId.isBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerRecoveryPollMs < 45_000L) return
+            if (nowMs - lastPassengerRecoveryPollMs < 180_000L) return
             lastPassengerRecoveryPollMs = nowMs
             val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 50) ?: return
             for (d in paxOrders) {

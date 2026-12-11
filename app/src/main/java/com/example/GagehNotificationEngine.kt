@@ -1096,9 +1096,9 @@ object GagehNotificationEngine {
                 }
                 runCatching { BackgroundFirestorePoller.pollOnce(appCtx) }
                 val delayMs = if (currentSession.needsOngoingForegroundNotification) {
-                    4_000L
+                    6_000L
                 } else {
-                    25_000L
+                    30_000L
                 }
                 delay(delayMs)
             }
@@ -1649,9 +1649,9 @@ class GagehNotificationService : Service() {
                 if (!latest.needsOngoingForegroundNotification) continue
 
                 val waitMs = when {
-                    SessionPrefs.isAppForeground -> 6_000L
-                    latest.activeOrderId.isNotBlank() || (latest.role == "driver" && latest.isOnline) -> 3_000L
-                    else -> 20_000L
+                    SessionPrefs.isAppForeground -> 8_000L
+                    latest.activeOrderId.isNotBlank() || ((latest.role == "driver" || latest.role == "merchant") && latest.isOnline) -> 5_000L
+                    else -> 30_000L
                 }
                 val signal = CompletableDeferred<Unit>().also { wakeSignal = it }
                 withTimeoutOrNull(waitMs) {
