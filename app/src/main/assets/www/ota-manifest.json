@@ -1,11 +1,11 @@
 {
-  "version": "1.1.3",
+  "version": "1.1.4",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Dukungan Broadcast Media & Pengecualian Update",
-  "message": "Mendukung tayangan iklan media broadcast gambar/video, pengecualian wajib update untuk akun terpilih termasuk Mitra Merchant, dan notifikasi bilah status."
+  "title": "Tampilan Baru Gageh Food & Bagikan Link Menu",
+  "message": "Pembaruan katalog rekomendasi Food geser ke samping yang lebih rapi dan profesional, fitur bagikan link setiap menu makanan, peningkatan sinkronisasi OTA otomatis, serta penghematan kuota baca Firebase."
 }

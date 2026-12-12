@@ -24,6 +24,10 @@ import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 
@@ -39,6 +43,7 @@ class WebAppBridge(
     private val onPollGoogleSignInStatus: () -> String = { "{\"inProgress\":false,\"seq\":0}" }
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val bridgeIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
 
@@ -63,7 +68,7 @@ class WebAppBridge(
         otaTitle: String,
         otaMessage: String
     ): Boolean {
-        return OtaWebUpdateManager.onRemoteConfigHint(
+        val changed = OtaWebUpdateManager.onRemoteConfigHint(
             context = context,
             htmlUrl = htmlUrl,
             manifestUrl = manifestUrl,
@@ -72,6 +77,14 @@ class WebAppBridge(
             customTitle = otaTitle,
             customMessage = otaMessage
         )
+        if (changed) {
+            bridgeIoScope.launch {
+                runCatching {
+                    OtaWebUpdateManager.checkAndApplyUpdateIfDue(context.applicationContext, force = true)
+                }
+            }
+        }
+        return changed
     }
 
     @JavascriptInterface
@@ -617,6 +630,27 @@ class WebAppBridge(
         } catch (_: Exception) {
             false
         }
+    }
+
+    @JavascriptInterface
+    fun shareText(title: String, text: String): Boolean {
+        val body = text.trim()
+        if (body.isBlank()) return false
+        val safeTitle = title.trim().ifBlank { "Bagikan dari Gageh Surian" }
+        return runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                putExtra(Intent.EXTRA_TEXT, body)
+            }
+            val chooser = Intent.createChooser(sendIntent, safeTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            mainHandler.post {
+                runCatching { context.startActivity(chooser) }
+            }
+            true
+        }.getOrDefault(false)
     }
 
     @JavascriptInterface

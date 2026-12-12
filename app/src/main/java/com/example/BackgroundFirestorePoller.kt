@@ -94,6 +94,9 @@ object BackgroundFirestorePoller {
     private var lastMerchantRecoveryPollMs: Long = 0L
 
     @Volatile
+    private var lastMerchantReadyScanMs: Long = 0L
+
+    @Volatile
     private var activeRingingCallTrxId: String = ""
 
     @Volatile
@@ -171,7 +174,7 @@ object BackgroundFirestorePoller {
             if (!session.isLoggedIn || SessionPrefs.isAppForeground) return
 
             val nowMs = System.currentTimeMillis()
-            if ((nowMs - lastPollStartMs) < 2_500L) return
+            if ((nowMs - lastPollStartMs) < 8_000L) return
             lastPollStartMs = nowMs
 
             lastAuthError = ""
@@ -179,10 +182,10 @@ object BackgroundFirestorePoller {
             lastOrderPollNote = ""
 
             val token = getOrFetchAnonymousToken(appCtx)
-            val shouldPollProfile = (nowMs - lastProfilePollMs) >= 90_000L
-            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= 180_000L
+            val shouldPollProfile = (nowMs - lastProfilePollMs) >= 180_000L
+            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= 300_000L
             val shouldPollAppConfig = (nowMs - lastAppConfigPollMs) >= 900_000L
-            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= 180_000L
+            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= 300_000L
             val roleLower = session.role.trim().lowercase()
 
             val otaForceRequested = coroutineScope {
@@ -235,7 +238,8 @@ object BackgroundFirestorePoller {
 
                 val latestSession = SessionPrefs.getSession(appCtx)
                 val activeOrderId = latestSession.activeOrderId
-                if (activeOrderId.isNotBlank() && !SessionPrefs.isAppForeground) {
+                val activeStatus = latestSession.activeOrderStatus.trim().lowercase()
+                if (activeOrderId.isNotBlank() && activeStatus != "searching" && !SessionPrefs.isAppForeground) {
                     val c1 = async(Dispatchers.IO) { pollIncomingCall(appCtx, latestSession, activeOrderId, token) }
                     val c2 = async(Dispatchers.IO) { pollIncomingChats(appCtx, latestSession, activeOrderId, token) }
                     c1.await()
@@ -357,7 +361,7 @@ object BackgroundFirestorePoller {
 
         if (remoteOnline || session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverHeartbeatMs >= 120_000L) {
+            if (nowMs - lastDriverHeartbeatMs >= 300_000L) {
                 lastDriverHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -431,7 +435,7 @@ object BackgroundFirestorePoller {
 
         if (session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerHeartbeatMs >= 120_000L) {
+            if (nowMs - lastPassengerHeartbeatMs >= 300_000L) {
                 lastPassengerHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -563,7 +567,7 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollAdminStatusNotifications(context: Context, session: BackgroundSession, token: String?) {
-        val docs = runSingleFieldBooleanQuery(context, "status_notifications", "active", true, token, limit = 15)
+        val docs = runSingleFieldBooleanQuery(context, "status_notifications", "active", true, token, limit = 10)
             ?: return
         val nowMs = System.currentTimeMillis()
         for (doc in docs) {
@@ -786,7 +790,7 @@ object BackgroundFirestorePoller {
 
         if (remoteOnline || session.activeOrderId.isNotBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverHeartbeatMs >= 120_000L) {
+            if (nowMs - lastDriverHeartbeatMs >= 300_000L) {
                 lastDriverHeartbeatMs = nowMs
                 val patchBody = JSONObject().apply {
                     put("fields", JSONObject().apply {
@@ -885,8 +889,10 @@ object BackgroundFirestorePoller {
         }
 
         val nowMs = System.currentTimeMillis()
-        val readyDocs = if (session.isOnline || currentTrackedId.isNotBlank()) {
-            runSingleFieldQuery(context, "orders", "foodStatus", "admin_approved_preparing", token, limit = 25)
+        val shouldScanReadyMerch = currentTrackedId.isBlank() || (nowMs - lastMerchantReadyScanMs >= 20_000L)
+        val readyDocs = if ((session.isOnline || currentTrackedId.isNotBlank()) && shouldScanReadyMerch) {
+            lastMerchantReadyScanMs = nowMs
+            runSingleFieldQuery(context, "orders", "foodStatus", "admin_approved_preparing", token, limit = 15)
         } else null
 
         if (readyDocs != null) {
@@ -928,7 +934,7 @@ object BackgroundFirestorePoller {
             }
         }
 
-        if (activeMerchOrderId.isBlank() && (nowMs - lastMerchantRecoveryPollMs >= 180_000L)) {
+        if (activeMerchOrderId.isBlank() && (nowMs - lastMerchantRecoveryPollMs >= 360_000L)) {
             lastMerchantRecoveryPollMs = nowMs
             val recoveryDocs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 20)
             if (recoveryDocs == null && readyDocs == null) {
@@ -1033,7 +1039,7 @@ object BackgroundFirestorePoller {
             }
         } else {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverRecoveryPollMs >= 180_000L) {
+            if (nowMs - lastDriverRecoveryPollMs >= 360_000L) {
                 lastDriverRecoveryPollMs = nowMs
                 val myDocs = runSingleFieldQuery(context, "orders", "driverId", session.userId, token, limit = 50)
                 if (myDocs != null) {
@@ -1075,8 +1081,8 @@ object BackgroundFirestorePoller {
                 lastOrderPollNote = "offline_skip"
                 return
             }
-            val searchingDocs = runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 15)
-                ?: runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 15)
+            val searchingDocs = runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 10)
+                ?: runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 15)
             if (searchingDocs == null) {
                 lastOrderPollNote = "query_failed"
                 return
@@ -1129,7 +1135,7 @@ object BackgroundFirestorePoller {
         var trxId = session.activeOrderId
         if (trxId.isBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerRecoveryPollMs < 180_000L) return
+            if (nowMs - lastPassengerRecoveryPollMs < 360_000L) return
             lastPassengerRecoveryPollMs = nowMs
             val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 50) ?: return
             for (d in paxOrders) {

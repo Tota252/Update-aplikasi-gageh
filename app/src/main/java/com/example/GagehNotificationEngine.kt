@@ -750,12 +750,15 @@ object GagehNotificationEngine {
         val appCtx = context.applicationContext
         val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pi = createAlarmPendingIntent(appCtx)
+        val hasFcm = FcmTokenManager.getCachedToken(appCtx).isNotBlank()
         val isHot = session.needsOngoingForegroundNotification
         val serviceHealthy = isHot && GagehNotificationService.isHealthy()
+        val hasActiveOrder = session.activeOrderId.isNotBlank()
         val delayMs = delayOverrideMs ?: when {
-            serviceHealthy -> 30_000L
-            isHot -> 5_000L
-            else -> 45_000L
+            serviceHealthy -> 60_000L
+            isHot && hasActiveOrder -> if (hasFcm) 18_000L else 12_000L
+            isHot -> if (hasFcm) 20_000L else 15_000L
+            else -> 60_000L
         }
         val triggerAtMs = System.currentTimeMillis() + delayMs
 
@@ -784,19 +787,23 @@ object GagehNotificationEngine {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
         val component = ComponentName(appCtx, GagehBackgroundPollJobService::class.java)
+        val hasFcm = FcmTokenManager.getCachedToken(appCtx).isNotBlank()
         val isHot = session.needsOngoingForegroundNotification
         val serviceHealthy = !forceImmediate && isHot && GagehNotificationService.isHealthy()
+        val hasActiveOrder = session.activeOrderId.isNotBlank()
         val minLatency = when {
             forceImmediate -> 800L
-            serviceHealthy -> 30_000L
-            isHot -> 5_000L
-            else -> 45_000L
+            serviceHealthy -> 60_000L
+            isHot && hasActiveOrder -> if (hasFcm) 18_000L else 12_000L
+            isHot -> if (hasFcm) 20_000L else 15_000L
+            else -> 60_000L
         }
         val maxDeadline = when {
             forceImmediate -> 3_000L
-            serviceHealthy -> 45_000L
-            isHot -> 8_000L
-            else -> 60_000L
+            serviceHealthy -> 90_000L
+            isHot && hasActiveOrder -> if (hasFcm) 24_000L else 16_000L
+            isHot -> if (hasFcm) 28_000L else 20_000L
+            else -> 90_000L
         }
 
         val scheduled = runCatching {
@@ -1095,10 +1102,11 @@ object GagehNotificationEngine {
                     break
                 }
                 runCatching { BackgroundFirestorePoller.pollOnce(appCtx) }
-                val delayMs = if (currentSession.needsOngoingForegroundNotification) {
-                    6_000L
-                } else {
-                    30_000L
+                val hasFcm = FcmTokenManager.getCachedToken(appCtx).isNotBlank()
+                val delayMs = when {
+                    currentSession.activeOrderId.isNotBlank() -> if (hasFcm) 18_000L else 12_000L
+                    currentSession.needsOngoingForegroundNotification -> if (hasFcm) 20_000L else 15_000L
+                    else -> 60_000L
                 }
                 delay(delayMs)
             }
@@ -1648,10 +1656,12 @@ class GagehNotificationService : Service() {
                 val latest = SessionPrefs.getSession(appCtx)
                 if (!latest.needsOngoingForegroundNotification) continue
 
+                val hasFcm = FcmTokenManager.getCachedToken(appCtx).isNotBlank()
                 val waitMs = when {
-                    SessionPrefs.isAppForeground -> 8_000L
-                    latest.activeOrderId.isNotBlank() || ((latest.role == "driver" || latest.role == "merchant") && latest.isOnline) -> 5_000L
-                    else -> 30_000L
+                    SessionPrefs.isAppForeground -> 10_000L
+                    latest.activeOrderId.isNotBlank() -> if (hasFcm) 12_000L else 10_000L
+                    (latest.role == "driver" || latest.role == "merchant") && latest.isOnline -> if (hasFcm) 25_000L else 15_000L
+                    else -> 60_000L
                 }
                 val signal = CompletableDeferred<Unit>().also { wakeSignal = it }
                 withTimeoutOrNull(waitMs) {

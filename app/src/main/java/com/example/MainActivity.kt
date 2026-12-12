@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
     private var pendingJsResult: JsResult? = null
 
     private var pendingNotifClick: PendingNotifClick? = null
+    private var pendingDeepLinkFoodMenuId: String? = null
     private var lastCapturedNotifTag: String = ""
     private var isWebAppReady: Boolean = false
     private var wasStoppedInBackground: Boolean = false
@@ -184,6 +185,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshPermissions(this)
         registerActivityResultLaunchers()
         captureNotificationIntent(intent)
+        captureDeepLinkIntent(intent)
         bindTaskWatcherService()
         val initialSession = SessionPrefs.getSession(this)
         if (initialSession.needsOngoingForegroundNotification) {
@@ -222,6 +224,7 @@ class MainActivity : ComponentActivity() {
             onWebAppReady = {
                 isWebAppReady = true
                 dispatchPendingNotifClick()
+                dispatchPendingDeepLink()
             },
             onStartGoogleSignIn = {
                 val seq = ++googleSignInSeq
@@ -342,8 +345,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureNotificationIntent(intent)
+        captureDeepLinkIntent(intent)
         if (isWebAppReady) {
             dispatchPendingNotifClick()
+            dispatchPendingDeepLink()
         }
     }
 
@@ -375,6 +380,9 @@ class MainActivity : ComponentActivity() {
             dispatchPendingNotifClick()
         } else {
             false
+        }
+        if (!reloadedOta && isWebAppReady) {
+            dispatchPendingDeepLink()
         }
         if (!reloadedOta && isWebAppReady && wasStoppedInBackground) {
             wasStoppedInBackground = false
@@ -485,6 +493,42 @@ class MainActivity : ComponentActivity() {
             "${JSONObject.quote(click.trxId)}, " +
             "${JSONObject.quote(click.payloadJson)}); }"
         evaluateJs(script)
+        return true
+    }
+
+    private fun captureDeepLinkIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        val isSupportedUri = scheme == "gagehsurian" ||
+            ((scheme == "https" || scheme == "http") && (host == "www.gagehsurian.my.id" || host == "gagehsurian.my.id"))
+        if (!isSupportedUri) return
+
+        val queryMenu = uri.getQueryParameter("food_menu")
+            ?: uri.getQueryParameter("menuId")
+            ?: uri.getQueryParameter("menu")
+        val pathSegments = uri.pathSegments.orEmpty()
+        val pathMenu = when {
+            pathSegments.size >= 2 && (pathSegments[0].equals("food", ignoreCase = true) || pathSegments[0].equals("menu", ignoreCase = true)) -> pathSegments[1]
+            scheme == "gagehsurian" && host == "food" && pathSegments.isNotEmpty() -> pathSegments[0]
+            else -> null
+        }
+        val cleanMenuId = (queryMenu ?: pathMenu)?.trim().orEmpty()
+        if (cleanMenuId.isNotBlank()) {
+            pendingDeepLinkFoodMenuId = cleanMenuId
+            intent.data = null
+        }
+    }
+
+    private fun dispatchPendingDeepLink(): Boolean {
+        val menuId = pendingDeepLinkFoodMenuId?.trim().orEmpty()
+        if (menuId.isBlank()) return false
+        pendingDeepLinkFoodMenuId = null
+        evaluateJs(
+            "if (typeof window.handleAndroidDeepLinkMenu === 'function') { " +
+                "window.handleAndroidDeepLinkMenu(${JSONObject.quote(menuId)}); }"
+        )
         return true
     }
 

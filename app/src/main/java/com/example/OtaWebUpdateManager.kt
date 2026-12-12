@@ -38,9 +38,9 @@ object OtaWebUpdateManager {
     private const val KEY_CUSTOM_MESSAGE = "remote_custom_message"
 
     private const val DEFAULT_GITHUB_HTML_URL =
-        "https://raw.githubusercontent.com/Tota252/Gageh-Surian-New-Version/main/app/src/main/assets/www/index.html"
+        "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html"
     private const val DEFAULT_GITHUB_MANIFEST_URL =
-        "https://raw.githubusercontent.com/Tota252/Gageh-Surian-New-Version/main/app/src/main/assets/www/ota-manifest.json"
+        "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/ota-manifest.json"
     private const val DEFAULT_CHECK_INTERVAL_MS = 3 * 60_000L
     private const val MIN_VALID_HTML_BYTES = 40_000
 
@@ -180,6 +180,11 @@ object OtaWebUpdateManager {
             if (otaUpdatedAt > 0L) putLong(KEY_REMOTE_CONFIG_UPDATED_AT, otaUpdatedAt)
             if (customTitle.isNotBlank()) putString(KEY_CUSTOM_TITLE, customTitle.trim())
             if (customMessage.isNotBlank()) putString(KEY_CUSTOM_MESSAGE, customMessage.trim())
+            if (changed) {
+                remove(KEY_ETAG)
+                remove(KEY_LAST_MODIFIED)
+                putLong(KEY_LAST_CHECK_MS, 0L)
+            }
         }.apply()
 
         return changed
@@ -210,7 +215,9 @@ object OtaWebUpdateManager {
             var customMessage = p.getString(KEY_CUSTOM_MESSAGE, "").orEmpty().trim()
             val companionAssets = linkedMapOf<String, String>()
 
-            val manifestJson = fetchOptionalManifest(manifestUrl)
+            val manifestJson = fetchOptionalManifest(
+                if (force) appendCacheBust(manifestUrl, nowMs) else manifestUrl
+            )
             val hasExplicitRemoteConfig = p.getString(KEY_REMOTE_CONFIG_VERSION, "").orEmpty().isNotBlank() ||
                 p.getLong(KEY_REMOTE_CONFIG_UPDATED_AT, 0L) > 0L
             if (manifestJson == null && !hasExplicitRemoteConfig) {
@@ -258,8 +265,9 @@ object OtaWebUpdateManager {
             }
             val currentActiveSha = installedSha.ifBlank { bundledSha }
 
+            val fetchHtmlUrl = if (force) appendCacheBust(htmlUrl, nowMs) else htmlUrl
             val reqBuilder = Request.Builder()
-                .url(htmlUrl)
+                .url(fetchHtmlUrl)
                 .header("Accept", "text/html,application/xhtml+xml,*/*")
                 .header("Cache-Control", "no-cache")
             if (!force) {
@@ -461,6 +469,11 @@ object OtaWebUpdateManager {
             }
             info.lastUpdateTime
         }.getOrDefault(0L)
+    }
+
+    private fun appendCacheBust(url: String, nowMs: Long): String {
+        val sep = if (url.contains("?")) "&" else "?"
+        return "$url${sep}ota_t=$nowMs"
     }
 
     private fun fetchOptionalManifest(url: String): JSONObject? {

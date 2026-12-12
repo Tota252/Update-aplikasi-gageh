@@ -121,6 +121,29 @@
             box-shadow: 0 8px 24px -4px rgba(249, 115, 22, 0.35);
             border-color: #ea580c;
         }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .food-hscroll-snap {
+            -webkit-overflow-scrolling: touch;
+            scroll-behavior: smooth;
+        }
+        .line-clamp-1 {
+            display: -webkit-box;
+            -webkit-line-clamp: 1;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
         .swipe-container {
             position: relative;
             width: 100%;
@@ -1756,23 +1779,28 @@
 
     <!-- 1. KATALOG & PENCARIAN FOOD (PENUMPANG) -->
     <div id="modal-food-home" class="hidden fixed inset-0 bg-slate-50 z-[52] flex flex-col max-w-md mx-auto shadow-2xl overflow-hidden">
-        <div class="bg-gradient-to-br from-orange-600 via-amber-600 to-orange-700 text-white px-4 pt-4 pb-5 rounded-b-[2rem] shadow-lg shrink-0">
-            <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="bg-gradient-to-br from-[#c2410c] via-[#ea580c] to-[#f59e0b] text-white px-4 pt-4 pb-5 rounded-b-[2rem] shadow-lg shrink-0 relative overflow-hidden">
+            <div class="flex items-center justify-between gap-2 mb-3 relative z-10">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <button type="button" onclick="closeFoodCatalog()" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0" title="Kembali">
+                    <button type="button" onclick="closeFoodCatalog()" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white flex items-center justify-center shrink-0 border border-white/20" title="Kembali">
                         <i class="fas fa-arrow-left"></i>
                     </button>
                     <div class="min-w-0">
-                        <h3 class="text-base font-extrabold leading-tight truncate">Gageh Food Surian</h3>
-                        <p id="food-schedule-subtitle" class="text-[11px] text-orange-100 truncate">Pesan makanan &amp; minuman langsung dari merchant</p>
+                        <div class="flex items-center gap-1.5">
+                            <h3 class="text-base font-extrabold leading-tight truncate tracking-tight">Gageh Food Surian</h3>
+                        </div>
+                        <p id="food-schedule-subtitle" class="text-[11px] text-orange-50/90 font-medium truncate">Pesan makanan &amp; minuman langsung dari merchant</p>
                     </div>
                 </div>
-                <span id="food-home-status-badge" class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 shrink-0">BUKA</span>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                    <span id="food-home-status-badge" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 shadow-xs">BUKA</span>
+                    <span id="food-catalog-summary-pill" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-black/20 text-white/95 backdrop-blur-xs">Memuat...</span>
+                </div>
             </div>
 
             <!-- ANIMATED SEARCH INPUT -->
-            <div class="food-search-animated bg-white rounded-2xl border-2 border-orange-200 px-3.5 py-2 flex items-center gap-2.5 transition-all">
-                <i class="fas fa-magnifying-glass text-orange-500 text-sm animate-pulse shrink-0"></i>
+            <div class="food-search-animated bg-white rounded-2xl border-2 border-orange-200/90 px-3.5 py-2.5 flex items-center gap-2.5 transition-all shadow-md relative z-10">
+                <i class="fas fa-magnifying-glass text-orange-500 text-sm shrink-0"></i>
                 <input type="text" id="food-search-input" oninput="onFoodSearchInput(this.value)" placeholder="Cari nasi goreng, bakso, es teh..." class="flex-1 bg-transparent text-slate-800 placeholder:text-slate-400 text-sm font-semibold outline-none min-w-0">
                 <button type="button" id="btn-clear-food-search" onclick="clearFoodSearch()" class="hidden w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center shrink-0">
                     <i class="fas fa-times text-xs"></i>
@@ -1780,7 +1808,7 @@
             </div>
         </div>
 
-        <div id="food-home-body" class="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-28 space-y-4">
+        <div id="food-home-body" class="flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-28 space-y-5">
             <div id="food-offline-alert" class="hidden p-5 rounded-3xl bg-rose-50 border-2 border-rose-200 text-center space-y-2">
                 <div class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto">
                     <i class="fas fa-utensils"></i>
@@ -1789,32 +1817,67 @@
                 <p id="food-offline-schedule-note" class="text-xs text-rose-700 leading-relaxed"></p>
             </div>
 
+            <!-- FILTER KATEGORI CEPAT -->
+            <div id="food-category-bar" class="hidden -mx-4 px-4">
+                <div id="food-category-pills" class="flex flex-row items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 food-hscroll-snap"></div>
+            </div>
+
             <div id="food-search-results-section" class="hidden space-y-2.5">
                 <div class="flex items-center justify-between">
-                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Hasil Pencarian</h4>
-                    <span id="food-search-count" class="text-[11px] font-bold text-orange-600">0 item</span>
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Hasil Pencarian</h4>
+                    <span id="food-search-count" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">0 item</span>
                 </div>
                 <div id="food-search-results-list" class="space-y-2.5"></div>
             </div>
 
-            <div id="food-recommendations-section" class="space-y-3">
-                <div class="flex items-center justify-between">
-                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500"><i class="fas fa-fire text-orange-500 mr-1"></i>Rekomendasi Makanan &amp; Minuman</h4>
-                    <button type="button" onclick="refreshFoodCatalog()" class="text-[11px] font-bold text-orange-600 hover:underline flex items-center gap-1">
+            <!-- REKOMENDASI FLEX HORIZONTAL KE SAMPING -->
+            <div id="food-recommendations-section" class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <h4 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                            <span class="w-6 h-6 rounded-lg bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-[11px] shadow-xs"><i class="fas fa-fire"></i></span>
+                            <span>Rekomendasi Pilihan</span>
+                        </h4>
+                        <p class="text-[10px] text-slate-500 font-medium mt-0.5">Geser ke samping untuk lihat menu favorit</p>
+                    </div>
+                    <button type="button" onclick="refreshFoodCatalog()" class="text-[11px] font-extrabold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200/80 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 shrink-0">
                         <i class="fas fa-rotate-right text-[10px]"></i> Segarkan
                     </button>
                 </div>
-                <div id="food-recommendations-list" class="space-y-2.5">
-                    <p class="text-xs text-slate-400 text-center py-8">Memuat daftar menu...</p>
+                <div id="food-recommendations-list" class="flex flex-row items-stretch gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 no-scrollbar food-hscroll-snap">
+                    <div class="w-full py-8 text-center text-xs text-slate-400">Memuat daftar menu...</div>
                 </div>
+            </div>
+
+            <!-- GERAI MERCHANT AKTIF HORIZONTAL -->
+            <div id="food-merchants-section" class="hidden space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                        <i class="fas fa-store text-orange-500"></i>
+                        <span>Gerai Merchant Buka</span>
+                    </h4>
+                    <button type="button" id="btn-clear-merchant-filter" onclick="setFoodMerchantFilter('')" class="hidden text-[11px] font-bold text-orange-600 hover:underline">
+                        Semua Gerai
+                    </button>
+                </div>
+                <div id="food-merchants-strip" class="flex flex-row items-center gap-2.5 overflow-x-auto pb-1 -mx-4 px-4 no-scrollbar food-hscroll-snap"></div>
+            </div>
+
+            <!-- SEMUA MENU KULINER (GRID 2 KOLOM PROFESIONAL) -->
+            <div id="food-all-grid-section" class="hidden space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 id="food-all-grid-title" class="text-sm font-extrabold text-slate-900">Semua Menu Kuliner</h4>
+                    <span id="food-all-grid-count" class="text-[11px] font-extrabold text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full">0 menu</span>
+                </div>
+                <div id="food-all-grid-list" class="grid grid-cols-2 gap-3"></div>
             </div>
         </div>
 
         <!-- FLOATING KERANJANG BELANJA MELAYANG -->
         <div id="food-floating-cart-bar" class="hidden fixed bottom-4 left-4 right-4 max-w-md mx-auto z-[54]">
-            <button type="button" onclick="openFoodCheckout()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl px-4 py-3.5 shadow-2xl border-2 border-white flex items-center justify-between gap-3 active:scale-[0.98] transition">
+            <button type="button" onclick="openFoodCheckout()" class="w-full bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl px-4 py-3.5 shadow-2xl border-2 border-white flex items-center justify-between gap-3 active:scale-[0.98] transition">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-base shrink-0 relative">
+                    <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-base shrink-0 relative shadow-xs">
                         <i class="fas fa-basket-shopping"></i>
                         <span id="food-cart-count-badge" class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center border border-white">0</span>
                     </div>
@@ -1823,7 +1886,7 @@
                         <p id="food-cart-subtotal-label" class="text-sm font-extrabold text-white">Rp 0</p>
                     </div>
                 </div>
-                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-emerald-800 font-extrabold text-xs shrink-0">
+                <div class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-emerald-800 font-extrabold text-xs shrink-0 shadow-xs">
                     <span>Checkout</span>
                     <i class="fas fa-chevron-right text-[10px]"></i>
                 </div>
@@ -1832,47 +1895,93 @@
     </div>
 
     <!-- 2. DETAIL MENU FOOD (FOTO, VARIAN, QUANTITY) -->
-    <div id="modal-food-item-detail" class="hidden fixed inset-0 bg-slate-950/75 z-[55] flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeModal('modal-food-item-detail')">
+    <div id="modal-food-item-detail" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] z-[55] flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeModal('modal-food-item-detail')">
         <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 animate-slide-up shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
                 <div class="min-w-0">
-                    <span id="food-detail-category" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">Makanan</span>
-                    <h3 id="food-detail-name" class="text-base font-extrabold text-slate-900 mt-1 truncate">Nama Menu</h3>
-                    <p id="food-detail-merchant" class="text-[11px] text-slate-500 truncate">Merchant</p>
+                    <span id="food-detail-category" class="text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200/70">Makanan</span>
+                    <h3 id="food-detail-name" class="text-base font-extrabold text-slate-900 mt-1.5 truncate">Nama Menu</h3>
+                    <p id="food-detail-merchant" class="text-[11px] text-slate-500 font-medium truncate"><i class="fas fa-store text-orange-500 mr-1"></i>Merchant</p>
                 </div>
-                <button type="button" onclick="closeModal('modal-food-item-detail')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="shareActiveFoodDetailMenu()" class="px-2.5 h-9 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 flex items-center gap-1.5 text-xs font-extrabold shrink-0" title="Bagikan Link Menu"><i class="fas fa-share-nodes"></i><span>Bagikan</span></button>
+                    <button type="button" onclick="closeModal('modal-food-item-detail')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
+                </div>
             </div>
 
-            <div class="flex-1 min-h-0 overflow-y-auto py-3 space-y-3.5">
+            <div class="flex-1 min-h-0 overflow-y-auto py-3.5 space-y-3.5 no-scrollbar">
                 <div id="food-detail-photos" class="grid grid-cols-3 gap-2"></div>
-                <div class="flex items-center justify-between bg-orange-50 rounded-2xl p-3 border border-orange-100">
+                <div class="flex items-center justify-between bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl p-3.5 border border-orange-200/70">
                     <div>
-                        <p class="text-[10px] font-bold uppercase text-orange-600">Harga Satuan</p>
-                        <p id="food-detail-price" class="text-base font-extrabold text-orange-900">Rp 0</p>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-orange-600">Harga Satuan</p>
+                        <p id="food-detail-price" class="text-lg font-black text-orange-900">Rp 0</p>
                     </div>
-                    <span id="food-detail-stock" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-white text-emerald-700 border border-emerald-200">Stok: 0</span>
+                    <span id="food-detail-stock" class="text-[11px] font-extrabold px-3 py-1 rounded-full bg-white text-emerald-700 border border-emerald-200 shadow-2xs">Stok: 0</span>
                 </div>
-                <p id="food-detail-desc" class="text-xs text-slate-600 leading-relaxed hidden"></p>
+                <p id="food-detail-desc" class="text-xs text-slate-600 leading-relaxed bg-slate-50 rounded-2xl p-3 border border-slate-100 hidden"></p>
 
                 <div id="food-detail-variants-box" class="hidden space-y-2">
                     <p class="text-xs font-extrabold text-slate-700">Pilih Varian (Opsional — Ceklis sesuai selera)</p>
                     <div id="food-detail-variants-list" class="space-y-1.5"></div>
                 </div>
 
-                <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
                     <span class="text-xs font-extrabold text-slate-700">Jumlah Pesanan (Qty)</span>
                     <div class="flex items-center gap-3">
-                        <button type="button" onclick="stepFoodDetailQty(-1)" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-slate-700 font-extrabold flex items-center justify-center active:scale-95"><i class="fas fa-minus text-xs"></i></button>
+                        <button type="button" onclick="stepFoodDetailQty(-1)" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-slate-700 font-extrabold flex items-center justify-center active:scale-95 shadow-2xs"><i class="fas fa-minus text-xs"></i></button>
                         <input type="number" id="food-detail-qty-input" min="1" value="1" oninput="onFoodDetailQtyInput(this.value)" class="w-12 text-center font-extrabold text-sm text-slate-900 bg-transparent outline-none">
-                        <button type="button" onclick="stepFoodDetailQty(1)" class="w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center active:scale-95"><i class="fas fa-plus text-xs"></i></button>
+                        <button type="button" onclick="stepFoodDetailQty(1)" class="w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center active:scale-95 shadow-xs"><i class="fas fa-plus text-xs"></i></button>
                     </div>
                 </div>
             </div>
 
             <div class="pt-3 border-t border-slate-100 shrink-0">
-                <button type="button" onclick="addFoodDetailToCart()" class="w-full py-3.5 px-4 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-sm shadow-lg flex items-center justify-between">
+                <button type="button" onclick="addFoodDetailToCart()" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white font-extrabold text-sm shadow-lg flex items-center justify-between">
                     <span><i class="fas fa-cart-plus mr-2"></i>Masukkan Keranjang</span>
-                    <span id="food-detail-total-btn" class="font-mono">Rp 0</span>
+                    <span id="food-detail-total-btn" class="font-mono bg-black/15 px-2.5 py-0.5 rounded-lg">Rp 0</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2B. BAGIKAN LINK MENU FOOD (FALLBACK / COPY / WHATSAPP) -->
+    <div id="modal-food-share" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-[2px] z-[62] flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeModal('modal-food-share')">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 animate-slide-up shadow-2xl space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-base shrink-0">
+                        <i class="fas fa-share-nodes"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h4 class="text-sm font-extrabold text-slate-900 truncate">Bagikan Menu Makanan</h4>
+                        <p class="text-[11px] text-slate-500 truncate">Tautan otomatis buka menu atau situs resmi</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('modal-food-share')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div class="p-3 rounded-2xl bg-orange-50/80 border border-orange-200/70 space-y-1">
+                <p id="food-share-menu-name" class="text-sm font-extrabold text-slate-900 truncate">-</p>
+                <p id="food-share-menu-meta" class="text-xs font-semibold text-orange-700 truncate">-</p>
+            </div>
+
+            <div class="space-y-1.5">
+                <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Link Menu Resmi</label>
+                <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-100 border border-slate-200">
+                    <input type="text" id="food-share-url-input" readonly class="flex-1 bg-transparent text-xs font-mono text-slate-700 outline-none min-w-0">
+                    <button type="button" onclick="copyActiveFoodShareUrl()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0">Salin</button>
+                </div>
+                <p class="text-[10px] text-slate-500 leading-relaxed">Jika penerima sudah memasang aplikasi, link akan langsung membuka menu terkait. Jika belum, otomatis diarahkan ke <span class="font-bold text-orange-700">www.gagehsurian.my.id</span>.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button type="button" onclick="shareFoodMenuToWhatsapp()" class="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow">
+                    <i class="fab fa-whatsapp text-sm"></i>
+                    <span>WhatsApp</span>
+                </button>
+                <button type="button" onclick="copyActiveFoodShareUrl(true)" class="py-3 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow">
+                    <i class="fas fa-copy text-xs"></i>
+                    <span>Salin Pesan &amp; Link</span>
                 </button>
             </div>
         </div>
@@ -2551,7 +2660,7 @@
                 'modal-account-history', 'modal-trx-detail', 'modal-order-form', 'modal-cs',
                 'modal-driver-photo-required', 'modal-driver-pending-activation',
                 'modal-merchant-pending-activation', 'modal-food-home',
-                'modal-food-item-detail', 'modal-food-cart-switch', 'modal-food-checkout',
+                'modal-food-item-detail', 'modal-food-share', 'modal-food-cart-switch', 'modal-food-checkout',
                 'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress',
                 'modal-merchant-menu-form', 'modal-merchant-order-popup',
                 'modal-merchant-active-orders', 'modal-merchant-order-drawer',
@@ -2814,7 +2923,7 @@
             uiState: { activeDetailOpen: false, scrollY: 0 }
         };
 
-        let unsubDriverDoc = null, unsubPassengerDoc = null, unsubDriverTopups = null, unsubOrders = null, unsubPassengerOrdersWatch = null, unsubDriverAssignedOrders = null, unsubChats = null, unsubCalls = null, unsubGlobalActiveChat = null, unsubCallerCandidates = null, unsubCalleeCandidates = null, unsubBroadcasts = null, unsubAppConfigUpdate = null, unsubSettingsUpdate = null, unsubServerConfigsUpdate = null, unsubStatusNotifications = null, locationWatchId = null;
+        let unsubDriverDoc = null, unsubPassengerDoc = null, unsubDriverTopups = null, unsubOrders = null, unsubPassengerOrdersWatch = null, unsubDriverAssignedOrders = null, unsubChats = null, unsubCalls = null, unsubGlobalActiveChat = null, unsubCallerCandidates = null, unsubCalleeCandidates = null, unsubBroadcasts = null, unsubAppConfigUpdate = null, unsubServerConfigsUpdate = null, unsubStatusNotifications = null, locationWatchId = null;
         let unsubMerchantDoc = null, unsubMerchantTopups = null, unsubMerchantMenus = null, unsubMerchantOrders = null, unsubFoodConfig = null, unsubPublicMerchants = null, unsubPublicFoodMenus = null;
         let hasInitialFirebaseDriverSync = false;
         let currentWatchedCallTrxId = null;
@@ -2927,6 +3036,7 @@
                 'modal-dialog',
                 'modal-topup',
                 'modal-account-history',
+                'modal-food-share',
                 'modal-food-cart-switch',
                 'modal-food-item-detail',
                 'modal-food-checkout',
@@ -4460,12 +4570,13 @@
 
             if (!db) return;
             const now = Date.now();
-            if (now - lastBroadcastFetchMs < 2000) return;
+            const liveCfgReady = Boolean(unsubBroadcasts && unsubAppConfigUpdate && unsubServerConfigsUpdate);
+            if ((now - lastBroadcastFetchMs) < (liveCfgReady ? 180000 : 10000)) return;
             lastBroadcastFetchMs = now;
             try {
                 await ensureFirebaseAuth();
                 const [snapCol, singleDocSnap, drvUpdSnap, srvCfgSnap] = await Promise.all([
-                    getPublicCol('broadcasts').get().catch(() => null),
+                    getPublicCol('broadcasts').orderBy('createdAt', 'desc').limit(8).get().catch(() => null),
                     getPublicDoc('app_config', 'broadcast').get().catch(() => null),
                     getPublicDoc('app_config', 'driver_update').get().catch(() => null),
                     getPublicCol('server_configs').get().catch(() => null)
@@ -4573,7 +4684,7 @@
         function startAdminStatusNotificationListener() {
             if (!db) return;
             if (!unsubStatusNotifications) {
-                unsubStatusNotifications = getPublicCol('status_notifications').where('active', '==', true).onSnapshot((snapshot) => {
+                unsubStatusNotifications = getPublicCol('status_notifications').orderBy('createdAt', 'desc').limit(15).onSnapshot((snapshot) => {
                     const list = [];
                     snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
                     list.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
@@ -4588,7 +4699,7 @@
         function startAdminBroadcastAndUpdateListeners() {
             if (!db) return;
             if (!unsubBroadcasts) {
-                unsubBroadcasts = getPublicCol('broadcasts').orderBy('createdAt', 'desc').limit(15).onSnapshot((snapshot) => {
+                unsubBroadcasts = getPublicCol('broadcasts').orderBy('createdAt', 'desc').limit(8).onSnapshot((snapshot) => {
                     const rawList = [];
                     snapshot.forEach(d => rawList.push({ id: d.id, ...d.data() }));
                     const prevCount = activeBroadcastList.length;
@@ -4614,15 +4725,6 @@
                 }, () => {});
             }
 
-            if (!unsubSettingsUpdate) {
-                unsubSettingsUpdate = getPublicCol('settings').onSnapshot((snapshot) => {
-                    snapshot.forEach(d => {
-                        globalConfigUpdateDocs[`settings:${d.id}`] = d.data();
-                    });
-                    evaluateAdminUpdateState();
-                }, () => {});
-            }
-
             if (!unsubServerConfigsUpdate) {
                 unsubServerConfigsUpdate = getPublicCol('server_configs').onSnapshot((snapshot) => {
                     snapshot.forEach(d => {
@@ -4642,7 +4744,7 @@
             if (!db || isLoggingOut || !appState.role || !appState.userData?.id) return;
             const now = Date.now();
             if (!force && inFlightFastSyncPromise) return inFlightFastSyncPromise;
-            if (!force && (now - lastFastSyncMs) < 15000) return;
+            if (!force && (now - lastFastSyncMs) < 45000) return;
             lastFastSyncMs = now;
             inFlightFastSyncPromise = (async () => {
                 try {
@@ -4650,7 +4752,8 @@
                     const userId = appState.userData.id;
                     const role = appState.role;
                     const col = role === 'driver' ? 'drivers' : (role === 'merchant' ? 'merchants' : 'passengers');
-                    const hasLiveOrderSub = (role === 'driver' && Boolean(unsubOrders && unsubDriverAssignedOrders)) ||
+                    const driverAssignedReady = Boolean(unsubDriverAssignedOrders) || window.__driverInitialActiveOrderChecked === userId;
+                    const hasLiveOrderSub = (role === 'driver' && Boolean(unsubOrders && driverAssignedReady)) ||
                         (role === 'merchant' && Boolean(unsubMerchantOrders)) ||
                         (role === 'passenger' && Boolean(unsubPassengerOrdersWatch || unsubOrders));
                     const needOrderFetch = force || !hasLiveOrderSub;
@@ -4658,11 +4761,13 @@
                     const tasks = [
                         getPublicDoc(col, userId).get().catch(() => null)
                     ];
-                    if (needOrderFetch) {
-                        if (role === 'driver') {
-                            tasks.push(getPublicCol('orders').where('driverId', '==', userId).get().catch(() => null));
-                            tasks.push(getPublicCol('orders').where('targetDriverId', '==', userId).get().catch(() => null));
-                        } else if (role === 'merchant') {
+                    if (role === 'driver') {
+                        const needDrvAssigned = (force && !appState.activeOrderId) || (!appState.activeOrderId && !appState.userData?.activeOrderId && window.__driverInitialActiveOrderChecked !== userId);
+                        const needDrvTargeted = force || !unsubOrders;
+                        tasks.push(needDrvAssigned ? getPublicCol('orders').where('driverId', '==', userId).get().catch(() => null) : Promise.resolve(null));
+                        tasks.push(needDrvTargeted ? getPublicCol('orders').where('targetDriverId', '==', userId).get().catch(() => null) : Promise.resolve(null));
+                    } else if (needOrderFetch) {
+                        if (role === 'merchant') {
                             tasks.push(getPublicCol('orders').where('merchantId', '==', userId).get().catch(() => null));
                             tasks.push(Promise.resolve(null));
                         } else {
@@ -4832,7 +4937,7 @@
                         }
                     }
 
-                    if (appState.activeOrderId) {
+                    if (appState.activeOrderId && appState.activeOrderData?.status !== 'searching') {
                         const callSnap = await getPublicDoc('calls', appState.activeOrderId).get().catch(() => null);
                         if (callSnap && callSnap.exists) {
                             const call = callSnap.data();
@@ -5090,6 +5195,7 @@
                 'modal-incoming-order',
                 'modal-food-home',
                 'modal-food-item-detail',
+                'modal-food-share',
                 'modal-food-cart-switch',
                 'modal-food-checkout',
                 'modal-food-driver-found',
@@ -6063,6 +6169,7 @@
 
         function handleAccountDeletedByAdmin() {
             hasInitialFirebaseDriverSync = false;
+            window.__driverInitialActiveOrderChecked = null;
             clearSessionState();
             clearAccountSuspendedLock(false);
             if (typeof clearDriverActivationLocks === 'function') clearDriverActivationLocks();
@@ -6073,7 +6180,7 @@
             [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
             unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
             stopPartnerLiveLocationListener();
-            ['modal-active-detail', 'modal-incoming-order', 'modal-voice-call', 'modal-topup', 'modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-order-form', 'modal-trx-detail', 'modal-cs', 'modal-driver-register-form', 'modal-driver-auth', 'modal-account-suspended', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-force-update', 'modal-food-home', 'modal-food-item-detail', 'modal-food-cart-switch', 'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-merchant-auth', 'modal-merchant-register-form', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup'].forEach(id => closeModal(id));
+            ['modal-active-detail', 'modal-incoming-order', 'modal-voice-call', 'modal-topup', 'modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-order-form', 'modal-trx-detail', 'modal-cs', 'modal-driver-register-form', 'modal-driver-auth', 'modal-account-suspended', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-force-update', 'modal-food-home', 'modal-food-item-detail', 'modal-food-share', 'modal-food-cart-switch', 'modal-food-checkout', 'modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-merchant-auth', 'modal-merchant-register-form', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup'].forEach(id => closeModal(id));
             document.getElementById('active-order-drawer').classList.add('hidden');
             document.getElementById('pax-searching-box').classList.add('hidden');
             document.getElementById('view-passenger').classList.add('hidden');
@@ -6188,12 +6295,12 @@
             if (!forceSync && !statusChanged) {
                 if (appState.role === 'driver' && appState.userData.isOnline) {
                     if (driverHasOngoingTx) {
-                        if (!((movedMeters >= 30 && elapsedMs >= 20000) || elapsedMs >= 60000)) return;
+                        if (!((movedMeters >= 40 && elapsedMs >= 25000) || elapsedMs >= 90000)) return;
                     } else {
-                        if (!((movedMeters >= 50 && elapsedMs >= 45000) || elapsedMs >= 150000)) return;
+                        if (!((movedMeters >= 100 && elapsedMs >= 90000) || elapsedMs >= 300000)) return;
                     }
                 } else {
-                    if (!((movedMeters >= 80 && elapsedMs >= 60000) || elapsedMs >= 240000)) return;
+                    if (!((movedMeters >= 120 && elapsedMs >= 120000) || elapsedMs >= 360000)) return;
                 }
             }
             lastTelemetrySyncMs = nowMs;
@@ -6702,6 +6809,8 @@
                     if (!window.__openedFromNotifClick) {
                         refreshAndShowBroadcastsOnOpen(true);
                     }
+                    if (typeof captureUrlFoodDeepLinkOnStartup === 'function') captureUrlFoodDeepLinkOnStartup();
+                    if (typeof tryDispatchPendingFoodMenuDeepLink === 'function') tryDispatchPendingFoodMenuDeepLink();
                 }, 380);
             }).catch(() => {}).finally(() => {
                 const loaderEl = document.getElementById('app-startup-loader');
@@ -6929,6 +7038,9 @@
             listenPassengerDocDeletion();
             listenPassengerOrders();
             listenPassengerReactivatedOrders();
+            if (typeof tryDispatchPendingFoodMenuDeepLink === 'function') {
+                setTimeout(() => tryDispatchPendingFoodMenuDeepLink(), 260);
+            }
             syncActiveTransactionLockUI();
             processAdminStatusNotifications(cachedAdminStatusNotifs);
             if (appState.activeOrderId) listenIncomingCalls(appState.activeOrderId);
@@ -7551,6 +7663,7 @@
         function listenPassengerReactivatedOrders() {
             if (unsubPassengerOrdersWatch) { unsubPassengerOrdersWatch(); unsubPassengerOrdersWatch = null; }
             if (!db || appState.role !== 'passenger' || !appState.userData?.id) return;
+            if (appState.activeOrderId) return;
             const paxId = appState.userData.id;
             unsubPassengerOrdersWatch = getPublicCol('orders').where('paxId', '==', paxId).onSnapshot((snapshot) => {
                 if (isLoggingOut || appState.role !== 'passenger' || !appState.userData?.id) return;
@@ -7599,6 +7712,7 @@
         function listenPassengerOrders() {
             if (unsubOrders) { unsubOrders(); unsubOrders = null; }
             if (!db || !appState.activeOrderId) return;
+            if (unsubPassengerOrdersWatch) { unsubPassengerOrdersWatch(); unsubPassengerOrdersWatch = null; }
             const watchedOrderId = appState.activeOrderId;
             unsubOrders = getPublicDoc('orders', watchedOrderId).onSnapshot((docSnap) => {
                 if (!appState.activeOrderId || appState.activeOrderId !== watchedOrderId) return;
@@ -7614,6 +7728,7 @@
                     appState.activeOrderId = null; appState.activeOrderData = null;
                     saveSessionState();
                     syncActiveTransactionLockUI();
+                    listenPassengerReactivatedOrders();
                     return;
                 }
                 const order = docSnap.data();
@@ -7715,6 +7830,7 @@
                     appState.activeOrderId = null; appState.activeOrderData = null;
                     saveSessionState();
                     syncActiveTransactionLockUI();
+                    listenPassengerReactivatedOrders();
                     if (order.status === 'cancelled') {
                         const cancelKey = `pax-cancel-${order.trxId}${roundTag}`;
                         const alreadyNotified = hasPersistentSeenEvent(cancelKey);
@@ -7761,6 +7877,7 @@
                 appState.activeOrderId = null; appState.activeOrderData = null;
                 saveSessionState();
                 syncActiveTransactionLockUI();
+                listenPassengerReactivatedOrders();
                 document.getElementById('pax-searching-box').classList.add('hidden');
             }, { fallbackId: 'btn-cancel-search', loadingText: 'Membatalkan...' });
         };
@@ -9086,6 +9203,9 @@
                 evaluateAdminUpdateState();
                 saveSessionState();
                 updateDriverUI(appState.userData);
+                if (freshData.activeOrderId && typeof window.ensureDriverActiveOrderWatcher === 'function') {
+                    window.ensureDriverActiveOrderWatcher(freshData.activeOrderId);
+                }
                 applyLocationToUI(getCurrentLocationLabel(), false);
                 if (suspendedNow || lockedByActivation) {
                     if (!snapFromCache) isInitialDriverDocSnap = false;
@@ -9381,6 +9501,31 @@
                 }
             };
 
+            let watchedAssignedOrderId = null;
+
+            const attachDriverSingleAssignedWatcher = (orderId) => {
+                const targetOrderId = String(orderId || '').trim();
+                if (!targetOrderId || !db || !appState.userData || appState.userData.id !== driverId) return;
+                if (unsubDriverAssignedOrders && watchedAssignedOrderId === targetOrderId) return;
+                if (unsubDriverAssignedOrders) { unsubDriverAssignedOrders(); unsubDriverAssignedOrders = null; }
+                watchedAssignedOrderId = targetOrderId;
+                unsubDriverAssignedOrders = getPublicDoc('orders', targetOrderId).onSnapshot((docSnap) => {
+                    assignedLoaded = true;
+                    assignedFromCache = Boolean(docSnap.metadata?.fromCache);
+                    assignedDocs.clear();
+                    if (docSnap.exists) {
+                        const d = docSnap.data();
+                        if (d) assignedDocs.set(docSnap.id, d);
+                    }
+                    processDriverOrderMaps();
+                    if (!docSnap.exists || ['completed', 'cancelled', 'no_driver'].includes(docSnap.data()?.status)) {
+                        if (unsubDriverAssignedOrders) { unsubDriverAssignedOrders(); unsubDriverAssignedOrders = null; }
+                        watchedAssignedOrderId = null;
+                    }
+                }, (err) => console.error(err));
+            };
+            window.ensureDriverActiveOrderWatcher = attachDriverSingleAssignedWatcher;
+
             unsubOrders = getPublicCol('orders').where('targetDriverId', '==', driverId).onSnapshot((snapshot) => {
                 targetedLoaded = true;
                 targetedDocs.clear();
@@ -9388,13 +9533,38 @@
                 processDriverOrderMaps();
             }, (err) => console.error(err));
 
-            unsubDriverAssignedOrders = getPublicCol('orders').where('driverId', '==', driverId).onSnapshot((snapshot) => {
+            const initialAssignedId = String(appState.activeOrderId || appState.userData?.activeOrderId || '').trim();
+            if (initialAssignedId) {
+                attachDriverSingleAssignedWatcher(initialAssignedId);
+            } else if (window.__driverInitialActiveOrderChecked !== driverId) {
+                window.__driverInitialActiveOrderChecked = driverId;
+                getPublicCol('orders').where('driverId', '==', driverId).get().then((snapshot) => {
+                    if (!appState.userData || appState.userData.id !== driverId) return;
+                    assignedLoaded = true;
+                    assignedFromCache = Boolean(snapshot.metadata?.fromCache);
+                    assignedDocs.clear();
+                    let foundActiveId = null;
+                    const recentCutoff = Date.now() - 60000;
+                    snapshot.forEach((docSnap) => {
+                        const d = docSnap.data();
+                        if (!d) return;
+                        if (['accepted', 'arrived'].includes(d.status)) {
+                            assignedDocs.set(docSnap.id, d);
+                            foundActiveId = d.trxId || docSnap.id;
+                        } else if (d.status === 'cancelled' && Number(d.cancelledAt || 0) >= recentCutoff) {
+                            assignedDocs.set(docSnap.id, d);
+                        }
+                    });
+                    processDriverOrderMaps();
+                    if (foundActiveId) attachDriverSingleAssignedWatcher(foundActiveId);
+                }).catch(() => {
+                    assignedLoaded = true;
+                    assignedFromCache = false;
+                });
+            } else {
                 assignedLoaded = true;
-                assignedFromCache = Boolean(snapshot.metadata?.fromCache);
-                assignedDocs.clear();
-                snapshot.forEach(docSnap => assignedDocs.set(docSnap.id, docSnap.data()));
-                processDriverOrderMaps();
-            }, (err) => console.error(err));
+                assignedFromCache = false;
+            }
         }
 
         let activeOfferEffectiveStart = 0;
@@ -9675,6 +9845,9 @@
                     appState.activeOrderData = acceptedOrderObj;
                     appState.incomingOrderData = null;
                     saveSessionState();
+                    if (typeof window.ensureDriverActiveOrderWatcher === 'function') {
+                        window.ensureDriverActiveOrderWatcher(order.trxId);
+                    }
                     syncActiveTransactionLockUI();
                     startGlobalActiveChatNotificationListener(order.trxId);
                     listenIncomingCalls(order.trxId);
@@ -12418,6 +12591,7 @@
             showDialog('Konfirmasi Keluar', 'Apakah Anda yakin ingin keluar (Log Out) dari akun ini?', 'confirm', async () => {
                 const prevRole = appState.role, prevUserId = appState.userData && appState.userData.id ? appState.userData.id : null;
                 hasInitialFirebaseDriverSync = false;
+                window.__driverInitialActiveOrderChecked = null;
                 clearSessionState();
                 clearAccountSuspendedLock(false);
                 if (typeof clearDriverActivationLocks === 'function') clearDriverActivationLocks();
@@ -12429,7 +12603,7 @@
                 [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
                 unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
                 stopPartnerLiveLocationListener();
-                ['modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-active-detail', 'modal-topup', 'modal-order-form', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup', 'modal-food-home', 'modal-food-item-detail', 'modal-food-checkout', 'modal-food-qris', 'modal-food-driver-found', 'modal-food-progress'].forEach(id => closeModal(id));
+                ['modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-active-detail', 'modal-topup', 'modal-order-form', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup', 'modal-food-home', 'modal-food-item-detail', 'modal-food-share', 'modal-food-checkout', 'modal-food-qris', 'modal-food-driver-found', 'modal-food-progress'].forEach(id => closeModal(id));
                 document.getElementById('active-order-drawer').classList.add('hidden');
                 document.getElementById('pax-searching-box').classList.add('hidden');
                 document.getElementById('view-passenger').classList.add('hidden');
@@ -13177,8 +13351,11 @@
 
             const offlineAlert = document.getElementById('food-offline-alert');
             const offlineNote = document.getElementById('food-offline-schedule-note');
+            const catBar = document.getElementById('food-category-bar');
             const searchSec = document.getElementById('food-search-results-section');
             const recSec = document.getElementById('food-recommendations-section');
+            const merchSec = document.getElementById('food-merchants-section');
+            const allGridSec = document.getElementById('food-all-grid-section');
             const searchInput = document.getElementById('food-search-input');
             const floatBar = document.getElementById('food-floating-cart-bar');
 
@@ -13193,11 +13370,15 @@
                 }
             }
             if (!online) {
+                if (catBar) catBar.classList.add('hidden');
                 if (searchSec) searchSec.classList.add('hidden');
                 if (recSec) recSec.classList.add('hidden');
+                if (merchSec) merchSec.classList.add('hidden');
+                if (allGridSec) allGridSec.classList.add('hidden');
                 if (floatBar) floatBar.classList.add('hidden');
                 if (searchInput) searchInput.disabled = true;
             } else {
+                if (catBar) catBar.classList.remove('hidden');
                 if (recSec) recSec.classList.remove('hidden');
                 if (searchInput) searchInput.disabled = false;
                 renderFoodCatalogLists();
@@ -13293,6 +13474,14 @@
             }
         }
 
+        function stopPublicFoodCatalogListeners() {
+            if (unsubPublicMerchants) { unsubPublicMerchants(); unsubPublicMerchants = null; }
+            if (unsubPublicFoodMenus) { unsubPublicFoodMenus(); unsubPublicFoodMenus = null; }
+        }
+
+        let activeFoodCategoryFilter = 'all';
+        let activeFoodMerchantFilter = '';
+
         function getActiveSellableFoodItems() {
             return publicFoodMenusList.filter((item) => publicMerchantsMap.has(String(item.merchantId || '')));
         }
@@ -13300,26 +13489,121 @@
         function renderFoodMenuCardHtml(item) {
             const m = publicMerchantsMap.get(String(item.merchantId || '')) || {};
             const photo = Array.isArray(item.photos) && item.photos.find((p) => isSafeImageSrc(p));
+            const cat = String(item.category || 'Makanan').trim();
+            const safeMenuId = escapeHtml(item.id);
             const thumbHtml = photo
-                ? `<img src="${photo}" alt="${escapeHtml(item.name || 'Menu')}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-200 bg-slate-100">`
-                : `<div class="w-16 h-16 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-xl shrink-0"><i class="fas fa-utensils"></i></div>`;
+                ? `<img src="${photo}" alt="${escapeHtml(item.name || 'Menu')}" class="w-20 h-20 rounded-xl object-cover shrink-0 border border-slate-200 bg-slate-100">`
+                : `<div class="w-20 h-20 rounded-xl bg-gradient-to-br from-orange-100 to-amber-100 text-orange-600 flex items-center justify-center text-2xl shrink-0"><i class="fas fa-utensils"></i></div>`;
             return `
-                <button type="button" onclick="openFoodItemDetail('${escapeHtml(item.id)}')" class="w-full p-3 rounded-2xl bg-white border border-slate-200 hover:border-orange-400 active:scale-[0.99] transition flex items-center gap-3 text-left shadow-xs">
+                <div role="button" tabindex="0" data-menu-id="${safeMenuId}" onclick="openFoodItemDetail(this.dataset.menuId)" class="w-full p-2.5 rounded-2xl bg-white border border-slate-200/80 hover:border-orange-400 active:scale-[0.99] transition flex items-center gap-3 text-left shadow-sm cursor-pointer">
                     ${thumbHtml}
                     <div class="min-w-0 flex-1">
-                        <p class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(item.name || '-')}</p>
-                        <p class="text-[11px] text-slate-500 truncate mt-0.5"><i class="fas fa-store text-orange-500 mr-1"></i>${escapeHtml(m.merchantName || item.merchantName || 'Merchant')}</p>
-                        <div class="flex items-center justify-between gap-2 mt-1">
-                            <span class="font-extrabold text-sm text-orange-600">Rp ${formatRupiah(item.price || 0)}</span>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Stok ${Number(item.stock || 0)}</span>
+                        <div class="flex items-center justify-between gap-1.5">
+                            <span class="text-[9px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70">${escapeHtml(cat)}</span>
+                            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/70">Stok ${Number(item.stock || 0)}</span>
+                        </div>
+                        <p class="font-extrabold text-sm text-slate-900 truncate mt-1">${escapeHtml(item.name || '-')}</p>
+                        <p class="text-[11px] text-slate-500 truncate mt-0.5"><i class="fas fa-store text-orange-500 mr-1"></i>${escapeHtml(m.merchantName || item.merchantName || 'Merchant')}${m.landmark ? ' · ' + escapeHtml(m.landmark) : ''}</p>
+                        <div class="flex items-center justify-between gap-2 mt-1.5">
+                            <span class="font-black text-sm text-orange-600">Rp ${formatRupiah(item.price || 0)}</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" data-menu-id="${safeMenuId}" onclick="event.stopPropagation(); shareFoodMenuLink(this.dataset.menuId)" title="Bagikan Link Menu" class="w-7 h-7 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 flex items-center justify-center text-[11px] shrink-0"><i class="fas fa-share-nodes"></i></button>
+                                <span class="w-7 h-7 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs shadow-2xs shrink-0"><i class="fas fa-plus"></i></span>
+                            </div>
                         </div>
                     </div>
-                </button>
+                </div>
             `;
         }
 
+        function renderFoodRecommendationCardHtml(item) {
+            const m = publicMerchantsMap.get(String(item.merchantId || '')) || {};
+            const photo = Array.isArray(item.photos) && item.photos.find((p) => isSafeImageSrc(p));
+            const cat = String(item.category || 'Makanan').trim();
+            const storeName = m.merchantName || item.merchantName || 'Merchant';
+            const safeMenuId = escapeHtml(item.id);
+            const mediaHtml = photo
+                ? `<img src="${photo}" alt="${escapeHtml(item.name || 'Menu')}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
+                : `<div class="w-full h-full bg-gradient-to-br from-orange-100 via-amber-50 to-orange-200 text-orange-500 flex items-center justify-center text-3xl"><i class="fas fa-bowl-food"></i></div>`;
+
+            return `
+                <div role="button" tabindex="0" data-menu-id="${safeMenuId}" onclick="openFoodItemDetail(this.dataset.menuId)" class="group w-[168px] shrink-0 snap-start flex flex-col rounded-2xl bg-white border border-slate-200/80 hover:border-orange-400 active:scale-[0.98] transition-all overflow-hidden text-left shadow-sm cursor-pointer">
+                    <div class="relative w-full h-[116px] bg-slate-100 overflow-hidden shrink-0">
+                        ${mediaHtml}
+                        <div class="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/45 to-transparent pointer-events-none"></div>
+                        <span class="absolute top-2 left-2 text-[9px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-xs text-white max-w-[92px] truncate">${escapeHtml(cat)}</span>
+                        <span class="absolute top-2 right-2 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs">Stok ${Number(item.stock || 0)}</span>
+                        <button type="button" data-menu-id="${safeMenuId}" onclick="event.stopPropagation(); shareFoodMenuLink(this.dataset.menuId)" title="Bagikan Menu" class="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-white/95 hover:bg-white text-orange-600 flex items-center justify-center text-[11px] shadow-md border border-orange-100 active:scale-90 transition"><i class="fas fa-share-nodes"></i></button>
+                    </div>
+                    <div class="p-2.5 flex-1 flex flex-col justify-between gap-2 min-w-0">
+                        <div class="min-w-0">
+                            <p class="font-extrabold text-[13px] text-slate-900 leading-snug line-clamp-2">${escapeHtml(item.name || '-')}</p>
+                            <p class="text-[10px] font-semibold text-slate-500 truncate mt-1"><i class="fas fa-store text-orange-500 mr-1"></i>${escapeHtml(storeName)}</p>
+                        </div>
+                        <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                            <span class="font-black text-[13px] text-orange-600 truncate">Rp ${formatRupiah(item.price || 0)}</span>
+                            <span class="w-7 h-7 rounded-full bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-[11px] shadow-xs shrink-0"><i class="fas fa-plus"></i></span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFoodGridCardHtml(item) {
+            const m = publicMerchantsMap.get(String(item.merchantId || '')) || {};
+            const photo = Array.isArray(item.photos) && item.photos.find((p) => isSafeImageSrc(p));
+            const cat = String(item.category || 'Makanan').trim();
+            const storeName = m.merchantName || item.merchantName || 'Merchant';
+            const safeMenuId = escapeHtml(item.id);
+            const mediaHtml = photo
+                ? `<img src="${photo}" alt="${escapeHtml(item.name || 'Menu')}" class="w-full h-full object-cover">`
+                : `<div class="w-full h-full bg-gradient-to-br from-orange-50 to-amber-100 text-orange-500 flex items-center justify-center text-2xl"><i class="fas fa-utensils"></i></div>`;
+
+            return `
+                <div role="button" tabindex="0" data-menu-id="${safeMenuId}" onclick="openFoodItemDetail(this.dataset.menuId)" class="w-full flex flex-col rounded-2xl bg-white border border-slate-200/80 hover:border-orange-400 active:scale-[0.98] transition-all overflow-hidden text-left shadow-sm cursor-pointer">
+                    <div class="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden shrink-0">
+                        ${mediaHtml}
+                        <span class="absolute top-2 left-2 text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-white/90 text-slate-800 shadow-2xs max-w-[90px] truncate">${escapeHtml(cat)}</span>
+                        <button type="button" data-menu-id="${safeMenuId}" onclick="event.stopPropagation(); shareFoodMenuLink(this.dataset.menuId)" title="Bagikan Menu" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/95 hover:bg-white text-orange-600 flex items-center justify-center text-[11px] shadow-md border border-orange-100 active:scale-90 transition"><i class="fas fa-share-nodes"></i></button>
+                        <span class="absolute bottom-2 right-2 text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-600/95 text-white shadow-2xs">Stok ${Number(item.stock || 0)}</span>
+                    </div>
+                    <div class="p-2.5 flex-1 flex flex-col justify-between gap-2 min-w-0">
+                        <div class="min-w-0">
+                            <p class="font-extrabold text-[12px] text-slate-900 leading-snug line-clamp-2">${escapeHtml(item.name || '-')}</p>
+                            <p class="text-[10px] font-medium text-slate-500 truncate mt-1"><i class="fas fa-store text-orange-500 mr-1"></i>${escapeHtml(storeName)}</p>
+                        </div>
+                        <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100">
+                            <span class="font-black text-[12px] text-orange-600 truncate">Rp ${formatRupiah(item.price || 0)}</span>
+                            <span class="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center text-[10px] shrink-0"><i class="fas fa-plus"></i></span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.setFoodCategoryFilter = (cat) => {
+            activeFoodCategoryFilter = String(cat || 'all');
+            renderFoodCatalogLists();
+        };
+
+        window.setFoodMerchantFilter = (mId) => {
+            const next = String(mId || '').trim();
+            activeFoodMerchantFilter = (activeFoodMerchantFilter === next) ? '' : next;
+            renderFoodCatalogLists();
+        };
+
         function renderFoodCatalogLists() {
             const recListEl = document.getElementById('food-recommendations-list');
+            const catBarEl = document.getElementById('food-category-bar');
+            const catPillsEl = document.getElementById('food-category-pills');
+            const merchSecEl = document.getElementById('food-merchants-section');
+            const merchStripEl = document.getElementById('food-merchants-strip');
+            const clearMerchBtn = document.getElementById('btn-clear-merchant-filter');
+            const gridSecEl = document.getElementById('food-all-grid-section');
+            const gridTitleEl = document.getElementById('food-all-grid-title');
+            const gridCountEl = document.getElementById('food-all-grid-count');
+            const gridListEl = document.getElementById('food-all-grid-list');
+            const summaryPillEl = document.getElementById('food-catalog-summary-pill');
             const searchResSec = document.getElementById('food-search-results-section');
             const searchResList = document.getElementById('food-search-results-list');
             const searchCountEl = document.getElementById('food-search-count');
@@ -13332,11 +13616,22 @@
             }
 
             const items = getActiveSellableFoodItems();
+            if (activeFoodMerchantFilter && !publicMerchantsMap.has(activeFoodMerchantFilter)) {
+                activeFoodMerchantFilter = '';
+            }
+
+            const activeMerchantIds = new Set(items.map((it) => String(it.merchantId || '')));
+            if (summaryPillEl) {
+                summaryPillEl.innerText = `${items.length} Menu · ${activeMerchantIds.size} Gerai`;
+            }
+
             const q = String(searchInput?.value || '').trim().toLowerCase();
             if (clearBtn) clearBtn.classList.toggle('hidden', !q);
 
             if (q && searchResSec && searchResList) {
+                const pastedMenuId = extractFoodMenuIdFromUrlOrText(q);
                 const matched = items.filter((it) => {
+                    if (pastedMenuId && String(it.id || '').toLowerCase() === pastedMenuId.toLowerCase()) return true;
                     const mName = String(publicMerchantsMap.get(it.merchantId)?.merchantName || it.merchantName || '').toLowerCase();
                     return String(it.name || '').toLowerCase().includes(q) ||
                         String(it.category || '').toLowerCase().includes(q) ||
@@ -13352,14 +13647,105 @@
             }
 
             if (!foodCatalogInitialized && items.length === 0) {
-                recListEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">Memuat daftar menu...</p>';
+                if (catBarEl) catBarEl.classList.add('hidden');
+                if (merchSecEl) merchSecEl.classList.add('hidden');
+                if (gridSecEl) gridSecEl.classList.add('hidden');
+                recListEl.innerHTML = '<div class="w-full py-8 text-center text-xs text-slate-400">Memuat daftar menu...</div>';
                 return;
             }
             if (items.length === 0) {
-                recListEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-8 bg-white rounded-2xl border border-slate-200">Belum ada merchant aktif atau menu makanan tersedia saat ini.</p>';
+                if (catBarEl) catBarEl.classList.add('hidden');
+                if (merchSecEl) merchSecEl.classList.add('hidden');
+                if (gridSecEl) gridSecEl.classList.add('hidden');
+                recListEl.innerHTML = '<div class="w-full text-xs text-slate-400 text-center py-8 bg-white rounded-2xl border border-slate-200">Belum ada merchant aktif atau menu makanan tersedia saat ini.</div>';
                 return;
             }
-            recListEl.innerHTML = items.slice(0, 40).map(renderFoodMenuCardHtml).join('');
+
+            // 1. Kategori Pills Horizontal
+            if (catBarEl && catPillsEl) {
+                const cats = [];
+                const seenCat = new Set();
+                items.forEach((it) => {
+                    const c = String(it.category || 'Makanan').trim();
+                    const key = c.toLowerCase();
+                    if (c && !seenCat.has(key)) {
+                        seenCat.add(key);
+                        cats.push(c);
+                    }
+                });
+                if (activeFoodCategoryFilter !== 'all' && !seenCat.has(activeFoodCategoryFilter.toLowerCase())) {
+                    activeFoodCategoryFilter = 'all';
+                }
+                catBarEl.classList.remove('hidden');
+                const pillDefs = [{ key: 'all', label: 'Semua Menu', icon: 'fa-utensils' }].concat(
+                    cats.map((c) => {
+                        const cl = c.toLowerCase();
+                        const icon = cl.includes('minum') || cl.includes('kopi') || cl.includes('es') || cl.includes('jus')
+                            ? 'fa-mug-hot'
+                            : (cl.includes('cemil') || cl.includes('snack') || cl.includes('kue') ? 'fa-cookie-bite' : 'fa-bowl-rice');
+                        return { key: c, label: c, icon };
+                    })
+                );
+                catPillsEl.innerHTML = pillDefs.map((p) => {
+                    const isActive = (p.key === 'all' && activeFoodCategoryFilter === 'all') ||
+                        (p.key !== 'all' && activeFoodCategoryFilter.toLowerCase() === p.key.toLowerCase());
+                    return `<button type="button" data-cat="${escapeHtml(p.key)}" onclick="setFoodCategoryFilter(this.dataset.cat)" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 border transition ${isActive ? 'bg-orange-600 text-white border-orange-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300'}"><i class="fas ${p.icon} text-[11px]"></i><span>${escapeHtml(p.label)}</span></button>`;
+                }).join('');
+            }
+
+            // 2. Rekomendasi Pilihan (FLEX HORIZONTAL KE SAMPING)
+            const recItems = items.slice(0, 16);
+            recListEl.innerHTML = recItems.map(renderFoodRecommendationCardHtml).join('');
+
+            // 3. Gerai Merchant Buka (Horizontal Strip)
+            if (merchSecEl && merchStripEl) {
+                const merchantsList = Array.from(publicMerchantsMap.values()).filter((m) => activeMerchantIds.has(m.id));
+                if (merchantsList.length > 0) {
+                    merchSecEl.classList.remove('hidden');
+                    if (clearMerchBtn) clearMerchBtn.classList.toggle('hidden', !activeFoodMerchantFilter);
+                    merchStripEl.innerHTML = merchantsList.map((m) => {
+                        const isSel = activeFoodMerchantFilter === m.id;
+                        const itemCount = items.filter((it) => String(it.merchantId || '') === m.id).length;
+                        const mName = String(m.merchantName || 'Merchant').trim();
+                        const initial = escapeHtml(mName.charAt(0).toUpperCase() || 'M');
+                        return `
+                            <button type="button" data-merchant="${escapeHtml(m.id)}" onclick="setFoodMerchantFilter(this.dataset.merchant)" class="shrink-0 min-w-[162px] max-w-[205px] p-2.5 rounded-2xl border transition flex items-center gap-2.5 text-left ${isSel ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-200 shadow-xs' : 'bg-white border-slate-200/80 hover:border-orange-300 shadow-2xs'}">
+                                <div class="w-9 h-9 rounded-xl ${isSel ? 'bg-orange-600 text-white' : 'bg-gradient-to-br from-orange-100 to-amber-100 text-orange-700'} font-black text-sm flex items-center justify-center shrink-0">${initial}</div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(mName)}</p>
+                                    <p class="text-[10px] font-semibold text-slate-500 truncate">${itemCount} menu${m.landmark ? ' · ' + escapeHtml(m.landmark) : ''}</p>
+                                </div>
+                            </button>
+                        `;
+                    }).join('');
+                } else {
+                    merchSecEl.classList.add('hidden');
+                }
+            }
+
+            // 4. Grid Menu Kuliner (Filterable by Category & Merchant)
+            if (gridSecEl && gridListEl) {
+                const filtered = items.filter((it) => {
+                    const catOk = activeFoodCategoryFilter === 'all' ||
+                        String(it.category || 'Makanan').trim().toLowerCase() === activeFoodCategoryFilter.toLowerCase();
+                    const merchOk = !activeFoodMerchantFilter || String(it.merchantId || '') === activeFoodMerchantFilter;
+                    return catOk && merchOk;
+                });
+                gridSecEl.classList.remove('hidden');
+                if (gridTitleEl) {
+                    if (activeFoodMerchantFilter && publicMerchantsMap.has(activeFoodMerchantFilter)) {
+                        gridTitleEl.innerText = `Menu · ${publicMerchantsMap.get(activeFoodMerchantFilter).merchantName || 'Merchant'}`;
+                    } else if (activeFoodCategoryFilter !== 'all') {
+                        gridTitleEl.innerText = `Kategori ${activeFoodCategoryFilter}`;
+                    } else {
+                        gridTitleEl.innerText = 'Semua Menu Kuliner';
+                    }
+                }
+                if (gridCountEl) gridCountEl.innerText = `${filtered.length} menu`;
+                gridListEl.innerHTML = filtered.length
+                    ? filtered.slice(0, 60).map(renderFoodGridCardHtml).join('')
+                    : '<div class="col-span-2 text-xs text-slate-400 text-center py-8 bg-white rounded-2xl border border-slate-200">Tidak ada menu pada filter ini.</div>';
+            }
         }
 
         window.openFoodCatalog = () => {
@@ -13370,6 +13756,8 @@
             if (hasOngoingOrderTransaction()) {
                 return showDialog('Transaksi Berjalan', 'Anda masih memiliki transaksi aktif. Selesaikan atau batalkan terlebih dahulu sebelum memesan lagi.', 'error');
             }
+            activeFoodCategoryFilter = 'all';
+            activeFoodMerchantFilter = '';
             startPublicFoodListeners();
             openModal('modal-food-home');
             renderFoodConfigUiState();
@@ -13379,10 +13767,266 @@
 
         window.closeFoodCatalog = () => {
             closeModal('modal-food-home');
+            stopPublicFoodCatalogListeners();
         };
 
-        window.onFoodSearchInput = () => {
+        window.onFoodSearchInput = (val) => {
+            const pastedMenuId = extractFoodMenuIdFromUrlOrText(val);
+            if (pastedMenuId && getActiveSellableFoodItems().some((it) => it.id === pastedMenuId)) {
+                openFoodItemDetail(pastedMenuId);
+            }
             renderFoodCatalogLists();
+        };
+
+        const OFFICIAL_FOOD_SHARE_BASE_URL = 'https://www.gagehsurian.my.id/';
+        const PENDING_FOOD_MENU_STORAGE_KEY = 'gageh_pending_food_menu_id';
+        let activeFoodSharePayload = null;
+        let hasNotifiedPendingDeepLinkLogin = false;
+
+        function buildFoodMenuShareUrl(menuId) {
+            return `${OFFICIAL_FOOD_SHARE_BASE_URL}?food_menu=${encodeURIComponent(String(menuId || '').trim())}`;
+        }
+
+        function extractFoodMenuIdFromUrlOrText(raw) {
+            const text = String(raw || '').trim();
+            if (!text) return '';
+            const queryMatch = text.match(/[?&](?:food_menu|menuId|menu)=([^&#\s]+)/i);
+            if (queryMatch && queryMatch[1]) {
+                try { return decodeURIComponent(queryMatch[1]).trim(); } catch (_) { return queryMatch[1].trim(); }
+            }
+            const pathMatch = text.match(/gagehsurian(?:\.my\.id|:\/\/)\/?(?:food|menu)\/([^?&#\s/]+)/i);
+            if (pathMatch && pathMatch[1]) {
+                try { return decodeURIComponent(pathMatch[1]).trim(); } catch (_) { return pathMatch[1].trim(); }
+            }
+            return '';
+        }
+
+        function setPendingFoodMenuDeepLink(menuId) {
+            const clean = String(menuId || '').trim();
+            window.__pendingFoodMenuId = clean;
+            try {
+                if (clean) {
+                    localStorage.setItem(PENDING_FOOD_MENU_STORAGE_KEY, JSON.stringify({ id: clean, ts: Date.now() }));
+                } else {
+                    localStorage.removeItem(PENDING_FOOD_MENU_STORAGE_KEY);
+                }
+            } catch (_) {}
+        }
+
+        function getPendingFoodMenuDeepLink() {
+            if (window.__pendingFoodMenuId) return String(window.__pendingFoodMenuId).trim();
+            try {
+                const raw = localStorage.getItem(PENDING_FOOD_MENU_STORAGE_KEY);
+                if (!raw) return '';
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.id || (Date.now() - Number(parsed.ts || 0)) > 900000) {
+                    localStorage.removeItem(PENDING_FOOD_MENU_STORAGE_KEY);
+                    return '';
+                }
+                window.__pendingFoodMenuId = String(parsed.id).trim();
+                return window.__pendingFoodMenuId;
+            } catch (_) {
+                return '';
+            }
+        }
+
+        function captureUrlFoodDeepLinkOnStartup() {
+            try {
+                const fullUrl = `${window.location.pathname || ''}${window.location.search || ''}${window.location.hash || ''}`;
+                const fromUrl = extractFoodMenuIdFromUrlOrText(fullUrl);
+                if (fromUrl) {
+                    setPendingFoodMenuDeepLink(fromUrl);
+                    hasNotifiedPendingDeepLinkLogin = false;
+                }
+            } catch (_) {}
+        }
+
+        function findAnyFoodMenuById(menuId) {
+            const id = String(menuId || '').trim();
+            if (!id) return null;
+            return getActiveSellableFoodItems().find((it) => it.id === id) ||
+                publicFoodMenusList.find((it) => it.id === id) ||
+                (Array.isArray(merchantMenusCache) ? merchantMenusCache.find((it) => it.id === id) : null) ||
+                (activeFoodDetailItem && activeFoodDetailItem.id === id ? activeFoodDetailItem : null);
+        }
+
+        function buildFoodSharePayload(item) {
+            const m = publicMerchantsMap.get(String(item.merchantId || '')) || item.merchantObj ||
+                (appState.role === 'merchant' && appState.userData?.id === item.merchantId ? appState.userData : {});
+            const storeName = m.merchantName || item.merchantName || 'Merchant Gageh Surian';
+            const landmark = m.landmark ? ` (${m.landmark})` : '';
+            const priceLabel = `Rp ${formatRupiah(item.price || 0)}`;
+            const shareUrl = buildFoodMenuShareUrl(item.id);
+            const title = `${item.name || 'Menu Gageh Food'} - Gageh Surian`;
+            const text = `🍽️ *${item.name || 'Menu Gageh Food'}* — ${priceLabel}\n🏪 ${storeName}${landmark}\n\nPesan langsung lewat Gageh Food Surian:\n${shareUrl}\n\nBelum punya aplikasinya? Klik link di atas untuk langsung menuju situs resmi www.gagehsurian.my.id`;
+            return { item, storeName, priceLabel, shareUrl, title, text };
+        }
+
+        function openFoodShareFallbackModal(payload) {
+            activeFoodSharePayload = payload;
+            const nameEl = document.getElementById('food-share-menu-name');
+            const metaEl = document.getElementById('food-share-menu-meta');
+            const urlEl = document.getElementById('food-share-url-input');
+            if (nameEl) nameEl.innerText = payload.item.name || '-';
+            if (metaEl) metaEl.innerText = `${payload.priceLabel} · ${payload.storeName}`;
+            if (urlEl) urlEl.value = payload.shareUrl;
+            openModal('modal-food-share');
+        }
+
+        window.shareFoodMenuLink = async (menuId) => {
+            const item = findAnyFoodMenuById(menuId);
+            if (!item) {
+                return showDialog('Menu Tidak Ditemukan', 'Data menu belum siap atau sudah dihapus.', 'info');
+            }
+            const payload = buildFoodSharePayload(item);
+            activeFoodSharePayload = payload;
+            triggerFeedback('tap');
+
+            if (hasNativeAndroidBridge() && typeof window.AndroidBridge.shareText === 'function') {
+                try {
+                    const shared = window.AndroidBridge.shareText(payload.title, payload.text);
+                    if (shared) return;
+                } catch (_) {}
+            }
+
+            if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                try {
+                    await navigator.share({ title: payload.title, text: payload.text, url: payload.shareUrl });
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+
+            openFoodShareFallbackModal(payload);
+        };
+
+        window.shareActiveFoodDetailMenu = () => {
+            if (!activeFoodDetailItem?.id) return;
+            window.shareFoodMenuLink(activeFoodDetailItem.id);
+        };
+
+        window.copyActiveFoodShareUrl = async (withFullMessage = false) => {
+            if (!activeFoodSharePayload) return;
+            const valueToCopy = withFullMessage ? activeFoodSharePayload.text : activeFoodSharePayload.shareUrl;
+            let copied = false;
+            if (hasNativeAndroidBridge() && typeof window.AndroidBridge.copyToClipboard === 'function') {
+                copied = window.AndroidBridge.copyToClipboard(valueToCopy);
+            }
+            if (!copied && typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                try {
+                    await navigator.clipboard.writeText(valueToCopy);
+                    copied = true;
+                } catch (_) {}
+            }
+            if (copied) {
+                triggerFeedback('success');
+                showDialog('Link Disalin', withFullMessage ? 'Pesan dan link menu berhasil disalin ke papan klip.' : 'Link menu berhasil disalin. Bagikan ke teman atau pelanggan Anda!', 'success');
+            } else {
+                const inp = document.getElementById('food-share-url-input');
+                if (inp) {
+                    inp.focus();
+                    inp.select();
+                }
+            }
+        };
+
+        window.shareFoodMenuToWhatsapp = () => {
+            if (!activeFoodSharePayload) return;
+            const waUrl = `https://wa.me/?text=${encodeURIComponent(activeFoodSharePayload.text)}`;
+            if (hasNativeAndroidBridge() && typeof window.AndroidBridge.openExternalUrl === 'function') {
+                window.AndroidBridge.openExternalUrl(waUrl);
+            } else {
+                window.open(waUrl, '_blank', 'noopener,noreferrer');
+            }
+        };
+
+        window.openSharedFoodMenuById = async (menuId) => {
+            const cleanId = String(menuId || '').trim();
+            if (!cleanId) return;
+            if (appState.activeOrderId && appState.activeOrderData && isFoodOrderService(appState.activeOrderData)) {
+                syncPassengerFoodModalForOrder(appState.activeOrderData, false);
+                return;
+            }
+            if (!isFoodFeatureCurrentlyOnline()) {
+                window.openFoodCatalog();
+                return;
+            }
+            startPublicFoodListeners();
+            openModal('modal-food-home');
+            renderFoodConfigUiState();
+
+            let item = getActiveSellableFoodItems().find((it) => it.id === cleanId);
+            if (!item && db) {
+                try {
+                    await ensureFirebaseAuth();
+                    const menuSnap = await getPublicDoc('food_menus', cleanId).get();
+                    if (menuSnap && menuSnap.exists) {
+                        const rawItem = { ...(menuSnap.data() || {}), id: cleanId };
+                        const itemOk = rawItem.approvalStatus === 'approved' && rawItem.isAvailable !== false && Number(rawItem.stock || 0) > 0 && !rawItem.deletedByAdmin;
+                        if (itemOk && rawItem.merchantId) {
+                            let mObj = publicMerchantsMap.get(String(rawItem.merchantId));
+                            if (!mObj) {
+                                const mSnap = await getPublicDoc('merchants', String(rawItem.merchantId)).get().catch(() => null);
+                                if (mSnap && mSnap.exists) {
+                                    const md = mSnap.data() || {};
+                                    const mActive = (md.activationStatus === 'approved' || md.isActivated === true) &&
+                                        !md.deletedByAdmin &&
+                                        md.status !== 'deleted' &&
+                                        !isAccountSuspendedData(md) &&
+                                        Boolean(md.isOnline) &&
+                                        Number(md.balance || 0) >= 1500;
+                                    if (mActive) {
+                                        mObj = { ...md, id: String(rawItem.merchantId) };
+                                        publicMerchantsMap.set(String(rawItem.merchantId), mObj);
+                                    }
+                                }
+                            }
+                            if (mObj) {
+                                if (!publicFoodMenusList.some((x) => x.id === cleanId)) {
+                                    publicFoodMenusList.unshift(rawItem);
+                                }
+                                foodCatalogInitialized = true;
+                                item = rawItem;
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+            renderFoodCatalogLists();
+            updateFoodFloatingCartBar();
+            if (item) {
+                window.openFoodItemDetail(cleanId);
+            } else {
+                showDialog('Menu Tidak Tersedia', 'Menu yang dibagikan sudah habis, dinonaktifkan, atau gerai merchant sedang tutup.', 'info');
+            }
+        };
+
+        window.tryDispatchPendingFoodMenuDeepLink = async () => {
+            const pendingId = getPendingFoodMenuDeepLink();
+            if (!pendingId) return;
+            if (!appState.userData) {
+                if (!hasNotifiedPendingDeepLinkLogin) {
+                    hasNotifiedPendingDeepLinkLogin = true;
+                    showDialog('Buka Menu Makanan', 'Silakan masuk sebagai Penumpang terlebih dahulu untuk membuka menu yang dibagikan.', 'info');
+                }
+                return;
+            }
+            setPendingFoodMenuDeepLink('');
+            if (appState.role !== 'passenger') {
+                showDialog('Info Tautan Menu', 'Link menu makanan hanya bisa dipesan melalui akun Penumpang.', 'info');
+                return;
+            }
+            await window.openSharedFoodMenuById(pendingId);
+        };
+
+        window.handleAndroidDeepLinkMenu = (menuId) => {
+            const clean = String(menuId || '').trim();
+            if (!clean) return;
+            dismissStartupLoaderImmediately();
+            setPendingFoodMenuDeepLink(clean);
+            hasNotifiedPendingDeepLinkLogin = false;
+            window.tryDispatchPendingFoodMenuDeepLink();
         };
 
         window.clearFoodSearch = () => {
@@ -13395,7 +14039,7 @@
             startPublicFoodListeners();
             if (!db) return;
             const now = Date.now();
-            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 45000) {
+            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 120000) {
                 renderFoodConfigUiState();
                 renderFoodCatalogLists();
                 return;
@@ -13924,6 +14568,7 @@
                     syncActiveTransactionLockUI();
                     closeModal('modal-food-checkout');
                     closeModal('modal-food-home');
+                    stopPublicFoodCatalogListeners();
                     document.getElementById('pax-searching-box')?.classList.remove('hidden');
                     document.getElementById('pax-search-detail').innerText = `Mencari driver Food terdekat #1 (${availableDrivers[0].name}) • 20 detik...`;
                     startPassengerOfferWatchdog(orderData);
@@ -14263,6 +14908,7 @@
             if (unsubOrders) { unsubOrders(); unsubOrders = null; }
             if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
             if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+            listenPassengerReactivatedOrders();
             if (trxId) clearNativeOrderNotificationSafe(trxId);
             if (trxId) {
                 writeOrderDocFast(trxId, {
@@ -14843,9 +15489,10 @@
                             </div>
                             <p class="font-extrabold text-xs text-slate-900 truncate mt-1">${escapeHtml(item.name || '-')}</p>
                             <p class="text-[11px] font-extrabold text-emerald-700">Rp ${formatRupiah(item.price || 0)} · <span class="text-slate-500">Stok ${Number(item.stock || 0)}</span></p>
-                            <div class="flex items-center gap-1.5 mt-2">
+                            <div class="flex items-center gap-1.5 mt-2 flex-wrap">
                                 <button type="button" onclick="openMerchantMenuForm('${escapeHtml(item.id)}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700">Edit</button>
                                 <button type="button" onclick="toggleMerchantMenuAvail('${escapeHtml(item.id)}', ${!isAvail})" class="px-2.5 py-1 rounded-lg ${isAvail ? 'bg-emerald-600 text-white' : 'bg-slate-300 text-slate-700'} text-[10px] font-bold">${isAvail ? 'Aktif' : 'Nonaktif'}</button>
+                                ${appr === 'approved' ? `<button type="button" data-menu-id="${escapeHtml(item.id)}" onclick="shareFoodMenuLink(this.dataset.menuId)" class="px-2.5 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 text-orange-700 text-[10px] font-bold flex items-center gap-1"><i class="fas fa-share-nodes text-[9px]"></i>Bagikan</button>` : ''}
                                 <button type="button" onclick="deleteMerchantMenu('${escapeHtml(item.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold">Hapus</button>
                             </div>
                         </div>
