@@ -1,11 +1,11 @@
 {
-  "version": "1.1.4",
+  "version": "1.1.5",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Tampilan Baru Gageh Food & Bagikan Link Menu",
-  "message": "Pembaruan katalog rekomendasi Food geser ke samping yang lebih rapi dan profesional, fitur bagikan link setiap menu makanan, peningkatan sinkronisasi OTA otomatis, serta penghematan kuota baca Firebase."
+  "title": "Hitung Mundur Bayar QRIS 5 Menit & Lacak Food",
+  "message": "Penambahan timer hitung mundur 5 menit pada pembayaran QRIS Food beserta pembatalan otomatis jika melewati batas waktu, serta pembaruan pelacakan langsung transaksi Food yang lebih lengkap."
 }

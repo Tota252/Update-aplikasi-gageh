@@ -1013,6 +1013,7 @@
                         <div class="min-w-0 flex-1">
                             <p id="act-food-verify-title" class="text-xs font-extrabold leading-tight">Menunggu Pembayaran &amp; Verifikasi Admin</p>
                             <p id="act-food-verify-desc" class="text-[11px] mt-0.5 leading-snug">Jangan meluncur atau menalangi pesanan sebelum Admin Kontrol memverifikasi pembayaran pembeli.</p>
+                            <p id="act-food-verify-countdown" class="hidden text-[11px] font-mono font-extrabold text-amber-800 mt-1"></p>
                         </div>
                     </div>
                     <div id="act-food-items-preview" class="p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 space-y-1"></div>
@@ -2137,6 +2138,22 @@
                 <p id="food-qris-ongkir-note" class="text-[11px] font-bold text-rose-700 mt-1">*Belum termasuk ongkir driver (bayar cash di tujuan)</p>
             </div>
 
+            <div id="food-qris-timer-box" class="bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-1.5 transition-colors">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="food-qris-timer-icon" class="w-7 h-7 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xs shrink-0"><i class="fas fa-hourglass-half animate-pulse"></i></span>
+                        <div class="min-w-0">
+                            <p id="food-qris-timer-title" class="text-[10px] font-extrabold uppercase tracking-wide text-amber-800">Batas Waktu Pembayaran QRIS</p>
+                            <p id="food-qris-timer-sub" class="text-[11px] font-semibold text-amber-900 leading-tight">Otomatis batal jika lewat 5 menit</p>
+                        </div>
+                    </div>
+                    <span id="food-qris-countdown-text" class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-mono font-black text-sm shrink-0 shadow-xs">05:00</span>
+                </div>
+                <div class="w-full h-1.5 bg-amber-200/80 rounded-full overflow-hidden">
+                    <div id="food-qris-timer-bar" class="h-full bg-amber-600 rounded-full transition-all duration-500" style="width: 100%;"></div>
+                </div>
+            </div>
+
             <div class="bg-slate-900 rounded-2xl p-3 text-center">
                 <img id="food-qris-img" src="./qris_payment.png" onerror="this.dataset.assetFailed='1';if(typeof applyFoodQrisFallback==='function')applyFoodQrisFallback();" alt="QRIS Gageh Surian" class="w-full max-h-64 object-contain rounded-xl bg-white mx-auto p-1">
                 <button type="button" onclick="downloadFoodQrisImage()" class="mt-2.5 w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5">
@@ -2184,6 +2201,20 @@
                     <p id="food-prog-trxid" class="text-[10px] font-mono text-slate-400">TRX: -</p>
                 </div>
                 <button type="button" id="btn-close-food-prog-x" onclick="closeFoodProgressModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
+            </div>
+
+            <!-- HITUNG MUNDUR BAYAR 5 MENIT -->
+            <div id="food-prog-timer-box" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-1.5 transition-colors">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p id="food-prog-timer-title" class="text-[10px] font-extrabold uppercase text-amber-800">Menunggu Pembayaran QRIS Anda</p>
+                        <p id="food-prog-timer-sub" class="text-[11px] font-semibold text-amber-900 leading-tight">Segera bayar sebelum otomatis dibatalkan</p>
+                    </div>
+                    <span id="food-prog-countdown-text" class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-mono font-black text-sm shrink-0">05:00</span>
+                </div>
+                <div class="w-full h-1.5 bg-amber-200/80 rounded-full overflow-hidden">
+                    <div id="food-prog-timer-bar" class="h-full bg-amber-600 rounded-full transition-all duration-500" style="width: 100%;"></div>
+                </div>
             </div>
 
             <!-- 4 TAHAP PROGRES -->
@@ -7023,6 +7054,7 @@
                     listenIncomingCalls(appState.activeOrderId);
                     if (isFoodOrderService(actOrd) && typeof syncPassengerFoodModalForOrder === 'function') {
                         syncPassengerFoodModalForOrder(actOrd, false);
+                        if (typeof syncFoodPaymentCountdown === 'function') syncFoodPaymentCountdown(actOrd);
                     } else if (!window.__openedFromNotifClick && appState.uiState && appState.uiState.activeDetailOpen) {
                         openActiveOrderDetail();
                     }
@@ -7770,6 +7802,9 @@
                         if (typeof syncPassengerFoodModalForOrder === 'function') {
                             syncPassengerFoodModalForOrder(order, prevStatus === 'searching');
                         }
+                        if (typeof syncFoodPaymentCountdown === 'function') {
+                            syncFoodPaymentCountdown(order);
+                        }
                     } else if (prevStatus !== order.status) {
                         const statusKey = `pax-status-${order.trxId}-${order.status}${roundTag}`;
                         const alreadyNotified = hasPersistentSeenEvent(statusKey);
@@ -7815,6 +7850,7 @@
                         return;
                     }
                     stopPassengerOfferWatchdog();
+                    if (typeof stopFoodPaymentCountdown === 'function') stopFoodPaymentCountdown();
                     if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
                     if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
                     if (unsubCalls) { unsubCalls(); unsubCalls = null; }
@@ -7835,12 +7871,16 @@
                         const cancelKey = `pax-cancel-${order.trxId}${roundTag}`;
                         const alreadyNotified = hasPersistentSeenEvent(cancelKey);
                         markPersistentSeenEvent(cancelKey);
-                        const cancelMsg = order.cancelledBy === 'admin' ? 'Pesanan ini telah dibatalkan oleh Admin Kontrol.' : 'Driver membatalkan pesanan ini. Silakan lakukan pemesanan ulang.';
+                        const isPayTimeout = order.foodStatus === 'cancelled_payment_timeout' || order.cancelledBy === 'system_payment_timeout';
+                        const cancelTitle = isPayTimeout ? 'Pesanan Dibatalkan Otomatis' : 'Orderan Dibatalkan';
+                        const cancelMsg = isPayTimeout
+                            ? 'Batas waktu pembayaran QRIS (5 menit) telah habis sehingga pesanan Food dibatalkan otomatis.'
+                            : (order.cancelledBy === 'admin' ? 'Pesanan ini telah dibatalkan oleh Admin Kontrol.' : 'Driver membatalkan pesanan ini. Silakan lakukan pemesanan ulang.');
                         if (!alreadyNotified) {
                             triggerFeedback('notify');
-                            sendAndroidSystemNotification('Orderan Dibatalkan', cancelMsg, cancelKey, true, order);
+                            sendAndroidSystemNotification(cancelTitle, cancelMsg, cancelKey, true, order);
                         }
-                        showDialog('Orderan Dibatalkan', cancelMsg, 'error');
+                        showDialog(cancelTitle, cancelMsg, 'error');
                     } else if (order.status === 'no_driver') {
                         const noDrvKey = `pax-nodrv-${order.trxId}${roundTag}`;
                         const alreadyNotified = hasPersistentSeenEvent(noDrvKey);
@@ -9393,12 +9433,14 @@
                         startGlobalActiveChatNotificationListener(order.trxId);
                         listenIncomingCalls(order.trxId);
                         if (!document.getElementById('modal-active-detail').classList.contains('hidden')) renderActiveDetailModal(order);
+                        if (typeof syncFoodPaymentCountdown === 'function') syncFoodPaymentCountdown(order);
                     }
                     if (appState.activeOrderId && order.trxId === appState.activeOrderId && ['cancelled', 'completed'].includes(order.status)) {
                         sawActiveOrderEnded = true;
                     }
                     if (appState.activeOrderId && order.trxId === appState.activeOrderId && order.status === 'cancelled') {
                         activeOrderStillValid = false;
+                        if (typeof stopFoodPaymentCountdown === 'function') stopFoodPaymentCountdown();
                         if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
                         if (unsubCalls) { unsubCalls(); unsubCalls = null; }
                         stopPartnerLiveLocationListener();
@@ -9412,9 +9454,14 @@
                         document.getElementById('active-order-drawer').classList.add('hidden');
                         closeModal('modal-active-detail');
                         const drvRoundTag = order.offerRound ? `-r${order.offerRound}` : '';
+                        const isPayTimeoutDrv = order.foodStatus === 'cancelled_payment_timeout' || order.cancelledBy === 'system_payment_timeout';
+                        const drvCancelTitle = isPayTimeoutDrv ? 'Order Food Batal Otomatis' : 'Orderan Dibatalkan';
+                        const drvCancelMsg = isPayTimeoutDrv
+                            ? 'Pesanan Food dibatalkan otomatis karena pembeli tidak membayar QRIS dalam 5 menit.'
+                            : 'Pesanan aktif Anda telah dibatalkan.';
                         triggerFeedback('notify');
-                        sendAndroidSystemNotification('Orderan Dibatalkan', 'Pesanan aktif Anda telah dibatalkan.', `drv-cancel-${order.trxId}${drvRoundTag}`, true, order);
-                        showDialog('Orderan Dibatalkan', 'Pesanan ini telah dibatalkan.', 'error');
+                        sendAndroidSystemNotification(drvCancelTitle, drvCancelMsg, `drv-cancel-${order.trxId}${drvRoundTag}`, true, order);
+                        showDialog(drvCancelTitle, drvCancelMsg, 'error');
                     }
                 });
 
@@ -9810,6 +9857,10 @@
                         ? resolvedFormalPhoto
                         : (isSafeImageSrc(appState.userData?.photoUrl) ? appState.userData.photoUrl : '');
                     const isFoodAccept = typeof isFoodOrderService === 'function' && isFoodOrderService(liveOrder);
+                    const acceptNowMs = Date.now();
+                    const foodAcceptDeadlineMs = Number(liveOrder.foodPaymentDeadlineAt || 0) > 0
+                        ? Number(liveOrder.foodPaymentDeadlineAt)
+                        : (acceptNowMs + FOOD_PAYMENT_TIMEOUT_MS);
                     await Promise.all([
                         writeOrderDocFast(order.trxId, {
                             status: 'accepted',
@@ -9820,8 +9871,8 @@
                             ...(drvFormalPhoto ? { driverPhoto: drvFormalPhoto } : {}),
                             driverLat: drvLat,
                             driverLng: drvLng,
-                            driverLocUpdatedAt: Date.now(),
-                            ...(isFoodAccept ? { foodDriverFoundAt: Date.now(), foodStatus: liveOrder.foodStatus || 'waiting_payment' } : {}),
+                            driverLocUpdatedAt: acceptNowMs,
+                            ...(isFoodAccept ? { foodDriverFoundAt: acceptNowMs, foodPaymentDeadlineAt: foodAcceptDeadlineMs, foodStatus: liveOrder.foodStatus || 'waiting_payment' } : {}),
                             ...(drvFcmToken ? { driverFcmToken: drvFcmToken } : {})
                         }, true, 5500),
                         writeDriverDocSafe(appState.userData.id, { isBusy: true, activeOrderId: order.trxId }, true).catch(() => {})
@@ -9838,7 +9889,7 @@
                         ...(drvFormalPhoto ? { driverPhoto: drvFormalPhoto } : {}),
                         driverLat: drvLat,
                         driverLng: drvLng,
-                        ...(isFoodAccept ? { foodDriverFoundAt: Date.now(), foodStatus: liveOrder.foodStatus || 'waiting_payment' } : {}),
+                        ...(isFoodAccept ? { foodDriverFoundAt: acceptNowMs, foodPaymentDeadlineAt: foodAcceptDeadlineMs, foodStatus: liveOrder.foodStatus || 'waiting_payment' } : {}),
                         ...(drvFcmToken ? { driverFcmToken: drvFcmToken } : {})
                     };
                     appState.activeOrderId = order.trxId;
@@ -9847,6 +9898,9 @@
                     saveSessionState();
                     if (typeof window.ensureDriverActiveOrderWatcher === 'function') {
                         window.ensureDriverActiveOrderWatcher(order.trxId);
+                    }
+                    if (isFoodAccept && typeof syncFoodPaymentCountdown === 'function') {
+                        syncFoodPaymentCountdown(acceptedOrderObj);
                     }
                     syncActiveTransactionLockUI();
                     startGlobalActiveChatNotificationListener(order.trxId);
@@ -10674,7 +10728,7 @@
                             verifyBanner.innerHTML = `<i class="fas fa-circle-check text-emerald-600 mt-0.5"></i><span>TERVERIFIKASI ADMIN! Silakan menuju gerai ${escapeHtml(order.merchantName || 'Merchant')} via Google Maps &amp; antar ke pembeli. Tagih ongkir CASH Rp ${formatRupiah(ongkirVal)}.</span>`;
                         } else {
                             verifyBanner.className = 'p-3 rounded-2xl border bg-amber-50 border-amber-300 text-amber-900 text-xs font-extrabold flex items-start gap-2';
-                            verifyBanner.innerHTML = `<i class="fas fa-hourglass-half text-amber-600 mt-0.5 animate-pulse"></i><span>MENUNGGU PEMBAYARAN &amp; VERIFIKASI ADMIN — Bersiaplah, JANGAN meluncur ke merchant atau menalangi pesanan sebelum pembayaran disetujui Admin.</span>`;
+                            verifyBanner.innerHTML = `<i class="fas fa-hourglass-half text-amber-600 mt-0.5 animate-pulse"></i><div class="min-w-0 flex-1"><p>MENUNGGU PEMBAYARAN &amp; VERIFIKASI ADMIN — Bersiaplah, JANGAN meluncur ke merchant atau menalangi pesanan sebelum pembayaran disetujui Admin.</p><p id="act-food-verify-countdown" class="hidden text-[11px] font-mono font-extrabold text-amber-800 mt-1"></p></div>`;
                         }
                     }
                     if (itemsPreview) {
@@ -11767,7 +11821,7 @@
                     const cancelBtn = document.getElementById('btn-driver-cancel-order');
                     if (cancelBtn) cancelBtn.classList.add('hidden');
                     const nextFields = isFood
-                        ? { status: 'arrived', ...(order.foodStatus === 'admin_approved_preparing' ? { foodStatus: 'courier_delivering' } : {}) }
+                        ? { status: 'arrived', driverAtMerchantAt: Date.now(), ...(order.foodStatus === 'admin_approved_preparing' ? { foodStatus: 'courier_delivering' } : {}) }
                         : { status: 'arrived' };
                     await getPublicDoc('orders', order.trxId).update(nextFields);
                     resolvePartnerFcmToken(order, 'pax').then(paxToken => {
@@ -13205,9 +13259,268 @@
         let isInitialMerchantMenuSync = true;
         let isInitialMerchantOrderSync = true;
 
+        const FOOD_PAYMENT_TIMEOUT_MS = 5 * 60 * 1000;
+        let foodPaymentCountdownInterval = null;
+        let foodPaymentAutoCancellingTrxId = null;
+
         function isFoodOrderService(order) {
             if (!order) return false;
             return Boolean(order.isFoodOrder) || String(order.serviceType || '').trim().toLowerCase() === 'food';
+        }
+
+        function getFoodPaymentDeadlineMs(order) {
+            if (!order || !isFoodOrderService(order)) return 0;
+            const explicit = Number(order.foodPaymentDeadlineAt || 0);
+            if (explicit > 0) return explicit;
+            const baseTs = Number(order.foodDriverFoundAt || order.acceptedAt || order.offerSentAt || order.createdAt || 0);
+            return baseTs > 0 ? baseTs + FOOD_PAYMENT_TIMEOUT_MS : 0;
+        }
+
+        function formatCountdownMmSs(remainingMs) {
+            const totalSec = Math.max(0, Math.ceil(Number(remainingMs || 0) / 1000));
+            const mins = Math.floor(totalSec / 60);
+            const secs = totalSec % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function isUnpaidWaitingFoodOrder(order) {
+            if (!order || !order.trxId || !isFoodOrderService(order)) return false;
+            if (!['accepted', 'arrived'].includes(String(order.status || ''))) return false;
+            const fs = String(order.foodStatus || 'waiting_payment');
+            if (fs !== 'waiting_payment') return false;
+            return !order.buyerPaymentProofUrl && !order.foodPaymentSubmittedAt && !order.adminVerifiedAt;
+        }
+
+        function stopFoodPaymentCountdown() {
+            if (foodPaymentCountdownInterval) {
+                clearInterval(foodPaymentCountdownInterval);
+                foodPaymentCountdownInterval = null;
+            }
+        }
+
+        async function cancelExpiredUnpaidFoodOrder(order) {
+            if (!isUnpaidWaitingFoodOrder(order)) return;
+            const trxId = String(order.trxId || '').trim();
+            if (!trxId || foodPaymentAutoCancellingTrxId === trxId) return;
+            foodPaymentAutoCancellingTrxId = trxId;
+            stopFoodPaymentCountdown();
+            if (foodDriverFoundCountdownTimer) {
+                clearInterval(foodDriverFoundCountdownTimer);
+                foodDriverFoundCountdownTimer = null;
+            }
+            try {
+                try {
+                    const freshSnap = await Promise.race([
+                        getPublicDoc('orders', trxId).get(),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3500))
+                    ]);
+                    if (freshSnap && freshSnap.exists) {
+                        const freshData = freshSnap.data() || {};
+                        const freshFs = String(freshData.foodStatus || 'waiting_payment');
+                        if (freshFs !== 'waiting_payment' || freshData.buyerPaymentProofUrl || freshData.foodPaymentSubmittedAt || ['cancelled', 'completed'].includes(freshData.status)) {
+                            if (appState.activeOrderId === trxId) {
+                                appState.activeOrderData = freshData;
+                                saveSessionState();
+                            }
+                            return;
+                        }
+                    }
+                } catch (_) {}
+
+                const nowMs = Date.now();
+                await writeOrderDocFast(trxId, {
+                    status: 'cancelled',
+                    foodStatus: 'cancelled_payment_timeout',
+                    cancelledBy: 'system_payment_timeout',
+                    cancelReason: 'Pembayaran QRIS tidak diselesaikan dalam batas waktu 5 menit.',
+                    cancelledAt: nowMs
+                }, true, 5500);
+
+                if (order.driverId) {
+                    writeDriverDocSafe(String(order.driverId), { isBusy: false, activeOrderId: null }, true).catch(() => {});
+                }
+
+                if (appState.role === 'passenger') {
+                    resolvePartnerFcmToken(order, 'driver').then(drvToken => {
+                        if (drvToken) {
+                            sendNativeFcmPush(
+                                drvToken,
+                                'Order Food Batal Otomatis',
+                                `Pesanan ${trxId} dibatalkan otomatis karena pembeli tidak melakukan pembayaran QRIS dalam 5 menit.`,
+                                'order_cancelled',
+                                trxId
+                            );
+                        }
+                    }).catch(() => {});
+
+                    stopPassengerOfferWatchdog();
+                    if (typeof stopRingtoneIfNotInCall === 'function') stopRingtoneIfNotInCall();
+                    if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
+                    if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+                    stopPartnerLiveLocationListener();
+                    currentWatchedCallTrxId = null;
+                    if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+                    ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress', 'modal-active-detail'].forEach(id => closeModal(id));
+                    document.getElementById('pax-searching-box')?.classList.add('hidden');
+                    document.getElementById('active-order-drawer')?.classList.add('hidden');
+                    appState.activeOrderId = null;
+                    appState.activeOrderData = null;
+                    saveSessionState();
+                    syncActiveTransactionLockUI();
+                    listenPassengerReactivatedOrders();
+                    clearNativeOrderNotificationSafe(trxId);
+                    const timeoutKey = `pax-timeout-${trxId}`;
+                    if (!hasPersistentSeenEvent(timeoutKey)) {
+                        markPersistentSeenEvent(timeoutKey);
+                        triggerFeedback('notify');
+                        sendAndroidSystemNotification(
+                            'Pesanan Dibatalkan Otomatis',
+                            'Batas waktu pembayaran QRIS (5 menit) telah habis sehingga pesanan Food dibatalkan otomatis.',
+                            timeoutKey,
+                            true,
+                            order
+                        );
+                    }
+                    showDialog('Pesanan Dibatalkan Otomatis', 'Batas waktu pembayaran QRIS (5 menit) telah habis. Pesanan Food Anda dibatalkan otomatis.', 'error');
+                } else if (appState.role === 'driver') {
+                    resolvePartnerFcmToken(order, 'pax').then(paxToken => {
+                        if (paxToken) {
+                            sendNativeFcmPush(
+                                paxToken,
+                                'Pesanan Dibatalkan Otomatis',
+                                'Batas waktu pembayaran QRIS (5 menit) telah habis sehingga pesanan Food Anda dibatalkan otomatis.',
+                                'order_cancelled',
+                                trxId
+                            );
+                        }
+                    }).catch(() => {});
+
+                    if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
+                    if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+                    stopPartnerLiveLocationListener();
+                    currentWatchedCallTrxId = null;
+                    appState.activeOrderId = null;
+                    appState.activeOrderData = null;
+                    if (appState.userData) {
+                        appState.userData.isBusy = false;
+                        appState.userData.activeOrderId = null;
+                    }
+                    saveSessionState();
+                    document.getElementById('active-order-drawer')?.classList.add('hidden');
+                    closeModal('modal-active-detail');
+                    clearNativeOrderNotificationSafe(trxId);
+                    triggerFeedback('notify');
+                    showDialog('Order Food Batal Otomatis', 'Pesanan Food dibatalkan otomatis karena pembeli tidak melakukan pembayaran QRIS dalam 5 menit.', 'error');
+                }
+            } catch (err) {
+                console.warn('Auto-cancel food timeout error:', err);
+            } finally {
+                if (foodPaymentAutoCancellingTrxId === trxId) {
+                    foodPaymentAutoCancellingTrxId = null;
+                }
+            }
+        }
+
+        function syncFoodPaymentCountdown(order) {
+            if (!isUnpaidWaitingFoodOrder(order)) {
+                stopFoodPaymentCountdown();
+                document.getElementById('food-prog-timer-box')?.classList.add('hidden');
+                document.getElementById('act-food-verify-countdown')?.classList.add('hidden');
+                return;
+            }
+            const deadlineMs = getFoodPaymentDeadlineMs(order);
+            if (!deadlineMs) {
+                stopFoodPaymentCountdown();
+                return;
+            }
+            const targetTrxId = order.trxId;
+            const renderTick = () => {
+                const live = (appState.activeOrderData && appState.activeOrderData.trxId === targetTrxId)
+                    ? appState.activeOrderData
+                    : order;
+                if (!live || live.trxId !== targetTrxId || !isUnpaidWaitingFoodOrder(live)) {
+                    stopFoodPaymentCountdown();
+                    document.getElementById('food-prog-timer-box')?.classList.add('hidden');
+                    document.getElementById('act-food-verify-countdown')?.classList.add('hidden');
+                    return;
+                }
+                const remMs = Math.max(0, deadlineMs - Date.now());
+                const formatted = formatCountdownMmSs(remMs);
+                const pct = Math.max(0, Math.min(100, (remMs / FOOD_PAYMENT_TIMEOUT_MS) * 100));
+                const urgent = remMs <= 60000;
+
+                const qrisBox = document.getElementById('food-qris-timer-box');
+                const qrisTitle = document.getElementById('food-qris-timer-title');
+                const qrisSub = document.getElementById('food-qris-timer-sub');
+                const qrisText = document.getElementById('food-qris-countdown-text');
+                const qrisIcon = document.getElementById('food-qris-timer-icon');
+                const qrisBar = document.getElementById('food-qris-timer-bar');
+                if (qrisBox) {
+                    qrisBox.className = `${urgent ? 'bg-rose-50 border-rose-300' : 'bg-amber-50 border-amber-300'} border rounded-2xl p-3 space-y-1.5 transition-colors`;
+                }
+                if (qrisTitle) qrisTitle.className = `text-[10px] font-extrabold uppercase tracking-wide ${urgent ? 'text-rose-800' : 'text-amber-800'}`;
+                if (qrisSub) {
+                    qrisSub.className = `text-[11px] font-semibold leading-tight ${urgent ? 'text-rose-900' : 'text-amber-900'}`;
+                    qrisSub.innerText = urgent ? 'Segera upload bukti! Pesanan hampir batal' : 'Otomatis batal jika lewat 5 menit';
+                }
+                if (qrisText) {
+                    qrisText.className = `px-2.5 py-1 rounded-xl font-mono font-black text-sm shrink-0 shadow-xs ${urgent ? 'bg-rose-600 text-white animate-pulse' : 'bg-amber-500 text-slate-950'}`;
+                    qrisText.innerText = formatted;
+                }
+                if (qrisIcon) {
+                    qrisIcon.className = `w-7 h-7 rounded-xl text-white flex items-center justify-center text-xs shrink-0 ${urgent ? 'bg-rose-600' : 'bg-amber-500'}`;
+                }
+                if (qrisBar) {
+                    qrisBar.className = `h-full rounded-full transition-all duration-500 ${urgent ? 'bg-rose-600' : 'bg-amber-600'}`;
+                    qrisBar.style.width = `${pct.toFixed(1)}%`;
+                }
+
+                const progBox = document.getElementById('food-prog-timer-box');
+                const progTitle = document.getElementById('food-prog-timer-title');
+                const progSub = document.getElementById('food-prog-timer-sub');
+                const progText = document.getElementById('food-prog-countdown-text');
+                const progBar = document.getElementById('food-prog-timer-bar');
+                if (progBox) {
+                    progBox.classList.remove('hidden');
+                    progBox.className = `${urgent ? 'bg-rose-50 border-rose-300' : 'bg-amber-50 border-amber-300'} border rounded-2xl p-3 space-y-1.5 transition-colors`;
+                }
+                if (progTitle) progTitle.className = `text-[10px] font-extrabold uppercase ${urgent ? 'text-rose-800' : 'text-amber-800'}`;
+                if (progSub) {
+                    progSub.className = `text-[11px] font-semibold leading-tight ${urgent ? 'text-rose-900' : 'text-amber-900'}`;
+                    progSub.innerText = urgent ? 'Waktu hampir habis! Upload bukti QRIS sekarang' : 'Segera bayar sebelum otomatis dibatalkan';
+                }
+                if (progText) {
+                    progText.className = `px-2.5 py-1 rounded-xl font-mono font-black text-sm shrink-0 ${urgent ? 'bg-rose-600 text-white animate-pulse' : 'bg-amber-500 text-slate-950'}`;
+                    progText.innerText = formatted;
+                }
+                if (progBar) {
+                    progBar.className = `h-full rounded-full transition-all duration-500 ${urgent ? 'bg-rose-600' : 'bg-amber-600'}`;
+                    progBar.style.width = `${pct.toFixed(1)}%`;
+                }
+
+                const drvCountdown = document.getElementById('act-food-verify-countdown');
+                if (drvCountdown && appState.role === 'driver') {
+                    drvCountdown.classList.remove('hidden');
+                    drvCountdown.className = `text-[11px] font-mono font-extrabold mt-1 ${urgent ? 'text-rose-700' : 'text-amber-800'}`;
+                    drvCountdown.innerText = `Sisa batas bayar pembeli: ${formatted} (otomatis batal jika habis)`;
+                }
+
+                const drawerStatusEl = document.getElementById('drawer-status-text');
+                if (drawerStatusEl && appState.activeOrderId === targetTrxId) {
+                    drawerStatusEl.innerText = `Menunggu Bayar QRIS · ${formatted}`;
+                }
+
+                if (remMs <= 0) {
+                    stopFoodPaymentCountdown();
+                    cancelExpiredUnpaidFoodOrder(live);
+                }
+            };
+
+            stopFoodPaymentCountdown();
+            renderTick();
+            if (deadlineMs > Date.now()) {
+                foodPaymentCountdownInterval = setInterval(renderTick, 1000);
+            }
         }
 
         function clearNativeOrderNotificationSafe(trxId) {
@@ -14651,6 +14964,7 @@
             clearFoodQrisProof();
             closeModal('modal-food-progress');
             openModal('modal-food-qris');
+            syncFoodPaymentCountdown(order);
         };
 
         window.downloadFoodQrisImage = async () => {
@@ -14799,12 +15113,18 @@
         window.confirmFoodPayment = async (btnEl = null) => {
             const order = appState.activeOrderData;
             if (!order || !order.trxId) return;
+            const deadlineMs = getFoodPaymentDeadlineMs(order);
+            if (isUnpaidWaitingFoodOrder(order) && deadlineMs > 0 && Date.now() > (deadlineMs + 1500)) {
+                cancelExpiredUnpaidFoodOrder(order);
+                return;
+            }
             if (!pendingFoodQrisProofDataUrl) {
                 return showDialog('Bukti Transfer Wajib', 'Silakan upload foto bukti pembayaran QRIS dari galeri Anda terlebih dahulu.', 'error');
             }
             await window.withFirebaseButtonLoading(btnEl, async () => {
                 try {
                     const nowMs = Date.now();
+                    stopFoodPaymentCountdown();
                     await writeOrderDocFast(order.trxId, {
                         foodStatus: 'waiting_admin_verify',
                         buyerPaymentProofUrl: pendingFoodQrisProofDataUrl,
@@ -14822,6 +15142,7 @@
                     openFoodProgressModal(updated);
                     showDialog('Pembayaran Terkirim', 'Bukti pembayaran QRIS telah dikirim ke Panel Admin Kontrol untuk dicek dan diteruskan ke Merchant.', 'info');
                 } catch (err) {
+                    syncFoodPaymentCountdown(order);
                     showDialog('Gagal Mengirim Bukti', `Terjadi kendala: ${err?.message || 'Periksa koneksi.'}`, 'error');
                 }
             }, { fallbackId: 'btn-confirm-food-payment', loadingText: 'Mengirim Bukti...' });
@@ -14880,6 +15201,7 @@
             if (openQrisBtn) openQrisBtn.classList.toggle('hidden', fs !== 'waiting_payment');
             if (closeX) closeX.classList.toggle('hidden', isArrived);
             openModal('modal-food-progress');
+            syncFoodPaymentCountdown(order);
         };
 
         window.closeFoodProgressModal = () => {
@@ -14921,7 +15243,9 @@
 
         function syncPassengerFoodModalForOrder(order, justAccepted = false) {
             if (!order || !isFoodOrderService(order) || appState.role !== 'passenger') return;
-            if (order.foodBuyerConfirmedAt || hasPersistentSeenEvent(`food-finished-${order.trxId}`) || ['cancelled', 'no_driver'].includes(order.status)) {
+            const fsRaw = String(order.foodStatus || '');
+            if (order.foodBuyerConfirmedAt || hasPersistentSeenEvent(`food-finished-${order.trxId}`) || ['cancelled', 'no_driver'].includes(order.status) || ['cancelled', 'cancelled_payment_timeout'].includes(fsRaw)) {
+                stopFoodPaymentCountdown();
                 ['modal-food-driver-found', 'modal-food-qris', 'modal-food-progress'].forEach(id => closeModal(id));
                 return;
             }
@@ -14930,6 +15254,11 @@
             const roundKey = `${order.trxId}_r${order.offerRound || 0}_${order.driverId}`;
 
             if (fs === 'waiting_payment') {
+                const deadlineMs = getFoodPaymentDeadlineMs(order);
+                if (isUnpaidWaitingFoodOrder(order) && deadlineMs > 0 && Date.now() >= deadlineMs) {
+                    cancelExpiredUnpaidFoodOrder(order);
+                    return;
+                }
                 if (justAccepted || !shownDriverFoundRoundKeys.has(roundKey)) {
                     shownDriverFoundRoundKeys.add(roundKey);
                     showFoodDriverFoundPopup(order);
