@@ -3452,31 +3452,51 @@
             return false;
         }
 
-        async function resolvePartnerFcmToken(order, explicitPartnerRole = null) {
+        async function resolvePartnerFcmToken(order, explicitPartnerRole = null, forceFresh = false) {
             if (!order) return '';
             const partnerRole = explicitPartnerRole || (appState.role === 'driver' ? 'pax' : 'driver');
             if (partnerRole === 'pax') {
-                if (order.paxFcmToken) return String(order.paxFcmToken).trim();
-                if (!db || !order.paxId) return '';
+                const cachedToken = order.paxFcmToken ? String(order.paxFcmToken).trim() : '';
+                if (!forceFresh && cachedToken) return cachedToken;
+                if (!db || !order.paxId) return cachedToken;
                 try {
                     const snap = await getPublicDoc('passengers', order.paxId).get();
-                    const token = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
-                    if (token) order.paxFcmToken = token;
-                    return token;
-                } catch (_) { return ''; }
+                    const freshToken = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                    if (freshToken) {
+                        order.paxFcmToken = freshToken;
+                        if (appState.activeOrderData && appState.activeOrderData.trxId === order.trxId) {
+                            appState.activeOrderData.paxFcmToken = freshToken;
+                        }
+                        if (freshToken !== cachedToken && order.trxId) {
+                            writeOrderDocFast(order.trxId, { paxFcmToken: freshToken }, false, 3000).catch(() => {});
+                        }
+                        return freshToken;
+                    }
+                    return cachedToken;
+                } catch (_) { return cachedToken; }
             }
-            if (order.driverFcmToken) return String(order.driverFcmToken).trim();
             const drvId = order.driverId || order.targetDriverId;
-            if (order.candidateDriverTokens && drvId && order.candidateDriverTokens[drvId]) {
-                return String(order.candidateDriverTokens[drvId]).trim();
-            }
-            if (!db || !drvId) return '';
+            const cachedToken = (order.driverFcmToken ? String(order.driverFcmToken).trim() : '') ||
+                ((order.candidateDriverTokens && drvId && order.candidateDriverTokens[drvId])
+                    ? String(order.candidateDriverTokens[drvId]).trim()
+                    : '');
+            if (!forceFresh && cachedToken) return cachedToken;
+            if (!db || !drvId) return cachedToken;
             try {
                 const snap = await getPublicDoc('drivers', drvId).get();
-                const token = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
-                if (token) order.driverFcmToken = token;
-                return token;
-            } catch (_) { return ''; }
+                const freshToken = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                if (freshToken) {
+                    order.driverFcmToken = freshToken;
+                    if (appState.activeOrderData && appState.activeOrderData.trxId === order.trxId) {
+                        appState.activeOrderData.driverFcmToken = freshToken;
+                    }
+                    if (freshToken !== cachedToken && order.trxId) {
+                        writeOrderDocFast(order.trxId, { driverFcmToken: freshToken }, false, 3000).catch(() => {});
+                    }
+                    return freshToken;
+                }
+                return cachedToken;
+            } catch (_) { return cachedToken; }
         }
 
         function schedulePostStartFcmSync() {
@@ -4834,12 +4854,24 @@
                         } else {
                             clearAccountSuspendedLock(true);
                             const nextServer = d.server ? String(d.server).trim() : (appState.userData.server || DEFAULT_ACCOUNT_SERVER);
-                            const localAct = role === 'driver' ? getLocalDriverApprovalState(d.id) : null;
-                            const keepCachedApproval = !isLiveServerProfile && (isDriverActivatedByAdmin(appState.userData) || Boolean(localAct?.approved));
+                            const localAct = role === 'driver'
+                                ? getLocalDriverApprovalState(d.id)
+                                : (role === 'merchant' ? getLocalMerchantApprovalState(d.id || userId) : null);
+                            const keepCachedApproval = !isLiveServerProfile && (
+                                (role === 'driver' && (isDriverActivatedByAdmin(appState.userData) || Boolean(localAct?.approved))) ||
+                                (role === 'merchant' && (isMerchantActivatedByAdmin(appState.userData) || Boolean(localAct?.approved)))
+                            );
+                            const resolvedMerchOnline = role === 'merchant'
+                                ? resolveMerchantOnlineState(d, d.id || userId, { isLiveServer: isLiveServerProfile })
+                                : null;
                             const mergedProf = {
                                 ...appState.userData,
                                 ...d,
                                 server: nextServer,
+                                ...(resolvedMerchOnline !== null ? {
+                                    isOnline: resolvedMerchOnline.isOnline,
+                                    isOnlineUpdatedAt: resolvedMerchOnline.updatedAt
+                                } : {}),
                                 ...(keepCachedApproval ? { activationStatus: 'approved', isActivated: true } : {})
                             };
                             if (role === 'driver') {
@@ -4872,6 +4904,16 @@
                                     evaluateDriverActivationLock(appState.userData, isLiveServerProfile);
                                 }
                             } else if (role === 'merchant') {
+                                const merchId = d.id || userId;
+                                if (isLiveServerProfile) {
+                                    setLocalMerchantApprovalState(
+                                        merchId,
+                                        d.activationStatus === 'approved' || d.isActivated === true
+                                    );
+                                    if (resolvedMerchOnline?.needsRemoteFlush) {
+                                        flushUnsyncedMerchantOnlinePref(merchId, resolvedMerchOnline.isOnline, resolvedMerchOnline.updatedAt);
+                                    }
+                                }
                                 if (typeof updateMerchantUI === 'function') updateMerchantUI(appState.userData);
                                 saveSessionState();
                                 if (typeof evaluateMerchantActivationLock === 'function') {
@@ -4890,9 +4932,11 @@
                     if (role !== 'merchant' && ownedOrdersSnap) {
                         ownedOrdersSnap.forEach((docSnap) => {
                             const o = docSnap.data();
-                            const finishedFood = role === 'passenger' && isFoodOrderService(o) && hasPersistentSeenEvent(`food-finished-${o.trxId}`);
+                            const finishedFood = role === 'passenger' && isFoodOrderService(o) && Boolean(o.foodBuyerConfirmedAt);
                             if (o && ['searching', 'accepted', 'arrived'].includes(o.status) && !finishedFood) {
-                                if (!liveActiveOrder || (o.createdAt || 0) >= (liveActiveOrder.createdAt || 0)) {
+                                const ts = Number(o.reactivatedByAdminAt || o.offerSentAt || o.createdAt || 0);
+                                const bestTs = liveActiveOrder ? Number(liveActiveOrder.reactivatedByAdminAt || liveActiveOrder.offerSentAt || liveActiveOrder.createdAt || 0) : -1;
+                                if (!liveActiveOrder || ts >= bestTs) {
                                     liveActiveOrder = o;
                                 }
                             }
@@ -4926,9 +4970,9 @@
                     } else if (appState.activeOrderId && role !== 'merchant') {
                         const directSnap = await getPublicDoc('orders', appState.activeOrderId).get().catch(() => null);
                         const directOrder = directSnap && directSnap.exists ? directSnap.data() : null;
-                        const finishedFoodLocal = role === 'passenger' && hasPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                        const finishedFoodLocal = role === 'passenger' && directOrder && isFoodOrderService(directOrder) && Boolean(directOrder.foodBuyerConfirmedAt);
                         if ((directSnap && (!directOrder || !['searching', 'accepted', 'arrived'].includes(directOrder.status))) || finishedFoodLocal) {
-                            if (directOrder && role === 'passenger' && isFoodOrderService(directOrder) && ['completed', 'cancelled', 'no_driver'].includes(directOrder.status)) {
+                            if (directOrder && role === 'passenger' && isFoodOrderService(directOrder) && directOrder.status === 'completed' && directOrder.foodBuyerConfirmedAt) {
                                 markPersistentSeenEvent(`food-finished-${directOrder.trxId || appState.activeOrderId}`);
                             }
                             if (unsubGlobalActiveChat) { unsubGlobalActiveChat(); unsubGlobalActiveChat = null; }
@@ -4972,8 +5016,10 @@
                         const callSnap = await getPublicDoc('calls', appState.activeOrderId).get().catch(() => null);
                         if (callSnap && callSnap.exists) {
                             const call = callSnap.data();
-                            if (call && call.status === 'ringing' && call.receiverId === userId && !window.__openedFromNotifClick) {
+                            const callModalHidden = document.getElementById('modal-voice-call')?.classList.contains('hidden');
+                            if (call && call.status === 'ringing' && call.receiverId === userId && (callModalHidden || !window.__openedFromNotifClick)) {
                                 currentCallRole = 'callee';
+                                if (call.callSessionId) activeCallSessionId = call.callSessionId;
                                 document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
                                 document.getElementById('call-partner-name').innerText = call.callerName || 'Partner';
                                 document.getElementById('call-timer').innerText = 'Berdering...';
@@ -5665,7 +5711,15 @@
                         await ensureFirebaseAuth();
                         const mSnap = await getPublicDoc('merchants', appState.userData.id).get().catch(() => null);
                         if (mSnap && mSnap.exists) {
-                            appState.userData = { ...appState.userData, ...mSnap.data() };
+                            const fresh = mSnap.data() || {};
+                            const isLiveSnap = !Boolean(mSnap.metadata?.fromCache);
+                            const resolved = resolveMerchantOnlineState(fresh, appState.userData.id, { isLiveServer: isLiveSnap });
+                            appState.userData = {
+                                ...appState.userData,
+                                ...fresh,
+                                isOnline: resolved.isOnline,
+                                isOnlineUpdatedAt: resolved.updatedAt
+                            };
                             saveSessionState();
                             if (typeof updateMerchantUI === 'function') updateMerchantUI(appState.userData);
                         }
@@ -5697,7 +5751,15 @@
                         await ensureFirebaseAuth();
                         const mSnap = await getPublicDoc('merchants', appState.userData.id).get().catch(() => null);
                         if (mSnap && mSnap.exists) {
-                            appState.userData = { ...appState.userData, ...mSnap.data() };
+                            const fresh = mSnap.data() || {};
+                            const isLiveSnap = !Boolean(mSnap.metadata?.fromCache);
+                            const resolved = resolveMerchantOnlineState(fresh, appState.userData.id, { isLiveServer: isLiveSnap });
+                            appState.userData = {
+                                ...appState.userData,
+                                ...fresh,
+                                isOnline: resolved.isOnline,
+                                isOnlineUpdatedAt: resolved.updatedAt
+                            };
                             saveSessionState();
                             if (typeof updateMerchantUI === 'function') updateMerchantUI(appState.userData);
                         }
@@ -6057,9 +6119,15 @@
             if (appState.role === 'passenger' && appState.activeOrderId) {
                 const ord = appState.activeOrderData;
                 const isFood = ord && (Boolean(ord.isFoodOrder) || String(ord.serviceType || '').trim().toLowerCase() === 'food');
-                const finishedLocally = hasPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
-                if (finishedLocally || (isFood && (['completed', 'cancelled', 'no_driver'].includes(ord.status) || Boolean(ord.foodBuyerConfirmedAt)))) {
-                    markPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                const finishedFoodCached = isFood && (
+                    ['completed', 'cancelled', 'no_driver'].includes(ord.status) ||
+                    Boolean(ord.foodBuyerConfirmedAt) ||
+                    (ord.status === 'completed' && hasPersistentSeenEvent(`food-finished-${appState.activeOrderId}`))
+                );
+                if (finishedFoodCached) {
+                    if (ord.status === 'completed' && ord.foodBuyerConfirmedAt) {
+                        markPersistentSeenEvent(`food-finished-${appState.activeOrderId}`);
+                    }
                     appState.activeOrderId = null;
                     appState.activeOrderData = null;
                     if (appState.uiState) {
@@ -6105,13 +6173,25 @@
                     appState.location.server = srv;
                 }
                 if (appState.role === 'driver' || appState.role === 'merchant') {
-                    appState.userData.isOnline = !!nativeSess.isOnline;
+                    const localMerchPref = appState.role === 'merchant' ? getLocalMerchantOnlinePref(appState.userData.id) : null;
+                    if (
+                        appState.role === 'merchant' &&
+                        localMerchPref &&
+                        typeof localMerchPref.isOnline === 'boolean' &&
+                        (!localMerchPref.synced || Number(localMerchPref.updatedAt || 0) >= Number(appState.lastSavedAt || 0))
+                    ) {
+                        appState.userData.isOnline = localMerchPref.isOnline;
+                        appState.userData.isOnlineUpdatedAt = Number(localMerchPref.updatedAt || Date.now());
+                    } else {
+                        appState.userData.isOnline = !!nativeSess.isOnline;
+                    }
                     if (typeof nativeSess.driverBalance === 'number' && nativeSess.driverBalance >= 0) {
                         appState.userData.balance = nativeSess.driverBalance;
                     }
                 }
                 if (nativeSess.activeOrderId) {
-                    const isFinishedFood = appState.role === 'passenger' && (
+                    const nativeActive = ['searching', 'accepted', 'arrived'].includes(String(nativeSess.activeOrderStatus || '').toLowerCase());
+                    const isFinishedFood = appState.role === 'passenger' && !nativeActive && (
                         hasPersistentSeenEvent(`food-finished-${nativeSess.activeOrderId}`) ||
                         (nativeSess.activeOrderStatus === 'completed' && (!appState.activeOrderData || isFoodOrderService(appState.activeOrderData)))
                     );
@@ -6315,7 +6395,7 @@
             const driverHasOngoingTx = appState.role === 'driver'
                 ? !!(appState.activeOrderId && (!appState.activeOrderData || ['accepted', 'arrived'].includes(appState.activeOrderData.status)))
                 : false;
-            const statusSig = `${appState.role}:${appState.userData.id}:${appState.role === 'driver' ? !!appState.userData.isOnline : true}:${driverHasOngoingTx}:${serverCode}`;
+            const statusSig = `${appState.role}:${appState.userData.id}:${(appState.role === 'driver' || appState.role === 'merchant') ? !!appState.userData.isOnline : true}:${driverHasOngoingTx}:${serverCode}`;
             const statusChanged = statusSig !== lastTelemetrySentState.statusSig;
             const hasValidCoords = Number.isFinite(lat) && Number.isFinite(lng);
             const hasPrevCoords = Number.isFinite(lastTelemetrySentState.lat) && Number.isFinite(lastTelemetrySentState.lng);
@@ -6379,6 +6459,12 @@
                     await getPublicDoc('drivers', appState.userData.id).set(accountUpdate, { merge: true });
                 } else if (appState.role === 'passenger') {
                     await getPublicDoc('passengers', appState.userData.id).set({ id: appState.userData.id, name: appState.userData.name, ...accountUpdate }, { merge: true });
+                } else if (appState.role === 'merchant') {
+                    await getPublicDoc('merchants', appState.userData.id).set({
+                        server: serverCode,
+                        lastSeen: nowMs,
+                        ...(nativeFcmToken ? { fcmToken: nativeFcmToken } : {})
+                    }, { merge: true });
                 }
                 await getPublicDoc('account_locations', `${appState.role}_${appState.userData.id}`).set(telemetryPayload, { merge: true });
                 if (forceSync) {
@@ -7033,12 +7119,14 @@
             if (appState.activeOrderId && appState.activeOrderData) {
                 const actOrd = appState.activeOrderData;
                 const isFinishedFoodOnOpen = isFoodOrderService(actOrd) && (
-                    ['completed', 'cancelled', 'no_driver'].includes(actOrd.status) ||
                     Boolean(actOrd.foodBuyerConfirmedAt) ||
-                    hasPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`)
+                    ['cancelled', 'no_driver'].includes(actOrd.status) ||
+                    (actOrd.status === 'completed' && hasPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`))
                 );
                 if (isFinishedFoodOnOpen) {
-                    markPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`);
+                    if (actOrd.status === 'completed' && actOrd.foodBuyerConfirmedAt) {
+                        markPersistentSeenEvent(`food-finished-${actOrd.trxId || appState.activeOrderId}`);
+                    }
                     appState.activeOrderId = null;
                     appState.activeOrderData = null;
                     saveSessionState();
@@ -7735,6 +7823,7 @@
                     document.getElementById('pax-searching-box')?.classList.add('hidden');
                     updateActiveDrawerUI(liveOrder);
                     startGlobalActiveChatNotificationListener(liveOrder.trxId);
+                    currentWatchedCallTrxId = null;
                     listenIncomingCalls(liveOrder.trxId);
                 }
                 listenPassengerOrders();
@@ -9907,7 +9996,7 @@
                     listenIncomingCalls(order.trxId);
                     closeModal('modal-incoming-order');
                     openActiveOrderDetail();
-                    resolvePartnerFcmToken(acceptedOrderObj, 'pax').then(paxToken => {
+                    resolvePartnerFcmToken(acceptedOrderObj, 'pax', true).then(paxToken => {
                         if (paxToken) {
                             sendNativeFcmPush(
                                 paxToken,
@@ -12408,7 +12497,7 @@
                         offerUpdatedAt: Date.now(),
                         createdAt: Date.now()
                     });
-                    resolvePartnerFcmToken(order).then(partnerToken => {
+                    resolvePartnerFcmToken(order, null, true).then(partnerToken => {
                         if (partnerToken) {
                             sendNativeFcmPush(
                                 partnerToken,
@@ -12597,7 +12686,7 @@
                         new Promise(r => setTimeout(r, 2500))
                     ]).catch(() => {});
                     if (endingOrder) {
-                        resolvePartnerFcmToken(endingOrder).then(partnerToken => {
+                        resolvePartnerFcmToken(endingOrder, null, true).then(partnerToken => {
                             if (partnerToken) {
                                 sendNativeFcmPush(
                                     partnerToken,
@@ -12669,8 +12758,11 @@
                 evaluateAdminUpdateState();
                 if (prevRole === 'driver' && prevUserId && db) {
                     await Promise.race([getPublicDoc('drivers', prevUserId).update({ isOnline: false }), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-                } else if (prevRole === 'merchant' && prevUserId && db) {
-                    await Promise.race([getPublicDoc('merchants', prevUserId).update({ isOnline: false }), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+                } else if (prevRole === 'merchant' && prevUserId) {
+                    if (typeof clearLocalMerchantOnlinePref === 'function') clearLocalMerchantOnlinePref(prevUserId);
+                    if (db) {
+                        await Promise.race([getPublicDoc('merchants', prevUserId).update({ isOnline: false, isOnlineUpdatedAt: Date.now() }), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+                    }
                 }
                 if (prevRole && prevUserId && db) {
                     getPublicDoc('account_locations', `${prevRole}_${prevUserId}`).set({ isOnline: false, lastSeen: Date.now() }, { merge: true }).catch(() => {});
@@ -15592,6 +15684,135 @@
             }, { fallbackId: 'btn-register-merchant', loadingText: 'Mengirim...' });
         };
 
+        function getLocalMerchantApprovalState(merchantId) {
+            const id = String(merchantId || '').trim();
+            if (!id) return null;
+            try {
+                const raw = localStorage.getItem(`gageh_merch_act_cache_v1_${id}`);
+                return raw ? JSON.parse(raw) : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function setLocalMerchantApprovalState(merchantId, approved) {
+            const id = String(merchantId || '').trim();
+            if (!id) return;
+            try {
+                localStorage.setItem(`gageh_merch_act_cache_v1_${id}`, JSON.stringify({
+                    approved: Boolean(approved),
+                    updatedAt: Date.now()
+                }));
+            } catch (_) {}
+        }
+
+        function getLocalMerchantOnlinePref(merchantId) {
+            const id = String(merchantId || '').trim();
+            if (!id) return null;
+            try {
+                const raw = localStorage.getItem(`gageh_merch_online_pref_v1_${id}`);
+                return raw ? JSON.parse(raw) : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function setLocalMerchantOnlinePref(merchantId, isOnline, updatedAt = Date.now(), synced = true) {
+            const id = String(merchantId || '').trim();
+            if (!id) return;
+            try {
+                localStorage.setItem(`gageh_merch_online_pref_v1_${id}`, JSON.stringify({
+                    isOnline: Boolean(isOnline),
+                    updatedAt: Number(updatedAt || Date.now()),
+                    synced: Boolean(synced)
+                }));
+            } catch (_) {}
+        }
+
+        function clearLocalMerchantOnlinePref(merchantId) {
+            const id = String(merchantId || '').trim();
+            if (!id) return;
+            try {
+                localStorage.removeItem(`gageh_merch_online_pref_v1_${id}`);
+            } catch (_) {}
+        }
+
+        let merchantOnlineFlushInFlight = null;
+
+        function flushUnsyncedMerchantOnlinePref(merchantId, nextOnline, updatedAt) {
+            const id = String(merchantId || '').trim();
+            if (!id || merchantOnlineFlushInFlight) return;
+            const nowMs = Date.now();
+            const ts = Number(updatedAt || nowMs);
+            merchantOnlineFlushInFlight = (async () => {
+                try {
+                    const fcmToken = getNativeFcmToken();
+                    await writeMerchantDocSafe(id, {
+                        isOnline: Boolean(nextOnline),
+                        isOnlineUpdatedAt: ts,
+                        lastSeen: nowMs,
+                        server: getActiveAccountServer(),
+                        ...(fcmToken ? { fcmToken } : {})
+                    }, true);
+                    setLocalMerchantOnlinePref(id, Boolean(nextOnline), ts, true);
+                    if (typeof syncAccountTelemetryToAdmin === 'function') {
+                        syncAccountTelemetryToAdmin(true).catch(() => {});
+                    }
+                } catch (_) {
+                } finally {
+                    merchantOnlineFlushInFlight = null;
+                }
+            })();
+        }
+
+        function resolveMerchantOnlineState(remoteData, merchantId, opts = {}) {
+            const id = String(merchantId || remoteData?.id || appState.userData?.id || '').trim();
+            const isLiveServer = opts.isLiveServer !== false;
+            const localPref = getLocalMerchantOnlinePref(id);
+            const curLocalTs = Number(localPref?.updatedAt || appState.userData?.isOnlineUpdatedAt || 0);
+            const curHasLocalBool = (localPref && typeof localPref.isOnline === 'boolean') || (typeof appState.userData?.isOnline === 'boolean');
+            const curLocalBool = (localPref && typeof localPref.isOnline === 'boolean')
+                ? Boolean(localPref.isOnline)
+                : Boolean(appState.userData?.isOnline);
+
+            if (!remoteData) {
+                return { isOnline: curLocalBool, updatedAt: curLocalTs, needsRemoteFlush: Boolean(localPref && !localPref.synced) };
+            }
+            const suspendedNow = isAccountSuspendedData(remoteData);
+            const rejectedOrDeleted = remoteData.activationStatus === 'rejected' || remoteData.deletedByAdmin || remoteData.status === 'deleted';
+            const lowBalOffline = Number(remoteData.balance || 0) < 1500;
+            const serverChangeTs = Math.max(
+                Number(remoteData.isOnlineUpdatedAt || 0),
+                Number(remoteData.updatedAt || 0),
+                Number(remoteData.suspendedAt || 0),
+                Number(remoteData.rejectedAt || 0)
+            );
+
+            if (suspendedNow || rejectedOrDeleted || lowBalOffline) {
+                if (isLiveServer && id) {
+                    setLocalMerchantOnlinePref(id, false, Math.max(serverChangeTs, Date.now()), true);
+                }
+                return { isOnline: false, updatedAt: Math.max(serverChangeTs, curLocalTs), needsRemoteFlush: false };
+            }
+
+            if (!isLiveServer) {
+                if (curHasLocalBool) {
+                    return { isOnline: curLocalBool, updatedAt: curLocalTs, needsRemoteFlush: false };
+                }
+                return { isOnline: Boolean(remoteData.isOnline), updatedAt: serverChangeTs, needsRemoteFlush: false };
+            }
+
+            if (localPref && typeof localPref.isOnline === 'boolean' && !localPref.synced && Number(localPref.updatedAt || 0) > serverChangeTs) {
+                return { isOnline: Boolean(localPref.isOnline), updatedAt: Number(localPref.updatedAt), needsRemoteFlush: true };
+            }
+
+            const serverOnline = Boolean(remoteData.isOnline);
+            if (id) {
+                setLocalMerchantOnlinePref(id, serverOnline, Math.max(serverChangeTs, Date.now()), true);
+            }
+            return { isOnline: serverOnline, updatedAt: Math.max(serverChangeTs, Date.now()), needsRemoteFlush: false };
+        }
+
         async function completeMerchantLoginSession(merchDoc, googleUser = null) {
             isLoggingOut = false;
             const merged = {
@@ -15602,6 +15823,14 @@
                 ...(googleUser?.uid && !merchDoc.googleUid ? { googleUid: googleUser.uid } : {}),
                 ...(googleUser?.email && !merchDoc.email ? { email: googleUser.email } : {})
             };
+            const serverTs = Math.max(
+                Number(merged.isOnlineUpdatedAt || 0),
+                Number(merged.updatedAt || 0),
+                Date.now()
+            );
+            setLocalMerchantApprovalState(merged.id, merged.activationStatus === 'approved' || merged.isActivated === true);
+            setLocalMerchantOnlinePref(merged.id, Boolean(merged.isOnline), serverTs, true);
+            merged.isOnlineUpdatedAt = serverTs;
             appState.role = 'merchant';
             appState.userData = merged;
             appState.location.server = merged.server;
@@ -15651,7 +15880,8 @@
             const dot = document.getElementById('merch-status-dot');
             const title = document.getElementById('merch-status-title');
             const desc = document.getElementById('merch-status-desc');
-            const online = Boolean(data.isOnline) && isMerchantActivatedByAdmin(data);
+            const approved = isMerchantActivatedByAdmin(data) || Boolean(getLocalMerchantApprovalState(data.id)?.approved);
+            const online = Boolean(data.isOnline) && approved && !isAccountSuspendedData(data);
             if (toggle) toggle.checked = online;
             if (dot) dot.className = online ? 'w-3 h-3 rounded-full bg-emerald-500 animate-pulse' : 'w-3 h-3 rounded-full bg-slate-400';
             if (title) title.innerText = online ? 'Gerai Buka (Online)' : 'Gerai Tutup (Offline)';
@@ -15666,6 +15896,23 @@
             document.getElementById('view-passenger')?.classList.add('hidden');
             document.getElementById('view-driver')?.classList.add('hidden');
             document.getElementById('view-merchant')?.classList.remove('hidden');
+            if (appState.userData?.id) {
+                const initAct = getLocalMerchantApprovalState(appState.userData.id);
+                if (!isMerchantActivatedByAdmin(appState.userData) && initAct?.approved && !isAccountSuspendedData(appState.userData)) {
+                    appState.userData = { ...appState.userData, activationStatus: 'approved', isActivated: true };
+                }
+                const initPref = getLocalMerchantOnlinePref(appState.userData.id);
+                if (
+                    initPref &&
+                    typeof initPref.isOnline === 'boolean' &&
+                    !isAccountSuspendedData(appState.userData) &&
+                    (!initPref.isOnline || Number(appState.userData.balance || 0) >= 1500) &&
+                    (!initPref.synced || Number(initPref.updatedAt || 0) >= Number(appState.userData.isOnlineUpdatedAt || 0))
+                ) {
+                    appState.userData.isOnline = initPref.isOnline;
+                    appState.userData.isOnlineUpdatedAt = Number(initPref.updatedAt || Date.now());
+                }
+            }
             window.__appUserDataForCs = appState.userData;
             updateMerchantUI(appState.userData);
             if (isAccountSuspendedData(appState.userData)) {
@@ -15677,6 +15924,16 @@
             evaluateAdminUpdateState();
             schedulePostStartFcmSync();
             startPublicFoodConfigListener();
+            saveSessionState();
+
+            if (appState.userData?.id) {
+                const pendingPref = getLocalMerchantOnlinePref(appState.userData.id);
+                if (pendingPref && !pendingPref.synced && !isAccountSuspendedData(appState.userData)) {
+                    if (!pendingPref.isOnline || Number(appState.userData.balance || 0) >= 1500) {
+                        flushUnsyncedMerchantOnlinePref(appState.userData.id, pendingPref.isOnline, pendingPref.updatedAt);
+                    }
+                }
+            }
 
             if (unsubMerchantDoc) { unsubMerchantDoc(); unsubMerchantDoc = null; }
             if (db && appState.userData?.id) {
@@ -15686,17 +15943,36 @@
                     if (!docSnap.exists) return handleAccountDeletedByAdmin();
                     const fresh = docSnap.data();
                     if (!fresh) return;
+                    const snapFromCache = Boolean(docSnap.metadata?.fromCache);
                     if (!isAccountSuspendedData(fresh) && (fresh.deletedByAdmin || fresh.status === 'deleted')) {
                         return handleAccountDeletedByAdmin();
                     }
+                    const merchId = fresh.id || docSnap.id;
+                    const localAct = getLocalMerchantApprovalState(merchId);
+                    const keepCachedApproval = snapFromCache && (isMerchantActivatedByAdmin(appState.userData) || Boolean(localAct?.approved));
+                    if (!snapFromCache) {
+                        setLocalMerchantApprovalState(merchId, fresh.activationStatus === 'approved' || fresh.isActivated === true);
+                    }
                     const nextBal = Number(fresh.balance || 0);
-                    if (lastKnownMerchantBalance !== null && nextBal !== lastKnownMerchantBalance && nextBal > lastKnownMerchantBalance && !docSnap.metadata?.fromCache) {
+                    if (lastKnownMerchantBalance !== null && nextBal !== lastKnownMerchantBalance && nextBal > lastKnownMerchantBalance && !snapFromCache) {
                         const diff = nextBal - lastKnownMerchantBalance;
                         triggerFeedback('notify');
-                        sendAndroidSystemNotification('Saldo Merchant Bertambah', `Saldo Merchant bertambah Rp ${formatRupiah(diff)}. Total saldo: Rp ${formatRupiah(nextBal)}.`, `merch-bal-${fresh.id}-${nextBal}`, true);
+                        sendAndroidSystemNotification('Saldo Merchant Bertambah', `Saldo Merchant bertambah Rp ${formatRupiah(diff)}. Total saldo: Rp ${formatRupiah(nextBal)}.`, `merch-bal-${merchId}-${nextBal}`, true);
                     }
                     lastKnownMerchantBalance = nextBal;
-                    appState.userData = { ...fresh, id: fresh.id || docSnap.id, name: fresh.merchantName || fresh.name || 'Merchant' };
+                    const resolvedOnline = resolveMerchantOnlineState(fresh, merchId, { isLiveServer: !snapFromCache });
+                    appState.userData = {
+                        ...appState.userData,
+                        ...fresh,
+                        id: merchId,
+                        name: fresh.merchantName || fresh.name || 'Merchant',
+                        isOnline: resolvedOnline.isOnline,
+                        isOnlineUpdatedAt: resolvedOnline.updatedAt,
+                        ...(keepCachedApproval ? { activationStatus: 'approved', isActivated: true } : {})
+                    };
+                    if (!snapFromCache && resolvedOnline.needsRemoteFlush) {
+                        flushUnsyncedMerchantOnlinePref(merchId, resolvedOnline.isOnline, resolvedOnline.updatedAt);
+                    }
                     window.__appUserDataForCs = appState.userData;
                     if (isAccountSuspendedData(fresh)) {
                         appState.userData.isOnline = false;
@@ -15716,13 +15992,15 @@
         }
 
         window.toggleMerchantOnline = async (checkboxEl) => {
-            if (!appState.userData || appState.role !== 'merchant') return;
+            if (!appState.userData || appState.role !== 'merchant' || checkboxEl?.disabled) return;
             const nextOnline = Boolean(checkboxEl?.checked);
+            const prevOnline = Boolean(appState.userData.isOnline);
             if (nextOnline && !isFoodFeatureCurrentlyOnline()) {
                 if (checkboxEl) checkboxEl.checked = false;
                 return showDialog('Fitur Food Offline', FOOD_OFFLINE_MESSAGE, 'info');
             }
-            if (nextOnline && !isMerchantActivatedByAdmin(appState.userData)) {
+            const isApproved = isMerchantActivatedByAdmin(appState.userData) || Boolean(getLocalMerchantApprovalState(appState.userData.id)?.approved);
+            if (nextOnline && !isApproved) {
                 if (checkboxEl) checkboxEl.checked = false;
                 return showDialog('Menunggu Persetujuan', 'Akun Mitra Merchant Anda belum disetujui Admin Kontrol.', 'error');
             }
@@ -15731,16 +16009,34 @@
                 return showDialog('Saldo Minimal Rp 1.500', 'Saldo Mitra Merchant Anda kurang dari Rp 1.500. Silakan Top Up terlebih dahulu untuk mengaktifkan gerai.', 'confirm', () => openTopupModal(), 'Top Up Saldo');
             }
             const spin = document.getElementById('merch-online-toggle-spinner');
+            if (checkboxEl) checkboxEl.disabled = true;
             if (spin) spin.classList.remove('hidden');
+            const nowMs = Date.now();
+            appState.userData.isOnline = nextOnline;
+            appState.userData.isOnlineUpdatedAt = nowMs;
+            setLocalMerchantOnlinePref(appState.userData.id, nextOnline, nowMs, false);
+            updateMerchantUI(appState.userData);
+            saveSessionState();
             try {
-                await writeMerchantDocSafe(appState.userData.id, { isOnline: nextOnline, lastSeen: Date.now() }, true);
-                appState.userData.isOnline = nextOnline;
+                const fcmToken = getNativeFcmToken();
+                await writeMerchantDocSafe(appState.userData.id, {
+                    isOnline: nextOnline,
+                    isOnlineUpdatedAt: nowMs,
+                    lastSeen: nowMs,
+                    server: getActiveAccountServer(),
+                    ...(fcmToken ? { fcmToken } : {})
+                }, true);
+                setLocalMerchantOnlinePref(appState.userData.id, nextOnline, nowMs, true);
+                await syncAccountTelemetryToAdmin(true);
+            } catch (err) {
+                appState.userData.isOnline = prevOnline;
+                setLocalMerchantOnlinePref(appState.userData.id, prevOnline, Date.now(), true);
+                if (checkboxEl) checkboxEl.checked = prevOnline;
                 updateMerchantUI(appState.userData);
                 saveSessionState();
-            } catch (err) {
-                if (checkboxEl) checkboxEl.checked = !nextOnline;
                 showDialog('Gagal Mengubah Status', `Terjadi kendala: ${err?.message || 'Periksa koneksi internet.'}`, 'error');
             } finally {
+                if (checkboxEl) checkboxEl.disabled = false;
                 if (spin) spin.classList.add('hidden');
             }
         };

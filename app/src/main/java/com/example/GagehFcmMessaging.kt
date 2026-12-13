@@ -568,11 +568,12 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         val appCtx = applicationContext
         val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val wakeLock = if (!SessionPrefs.isAppForeground) {
+        val deviceLocked = GagehNotificationEngine.isDeviceLockedOrScreenOff(appCtx)
+        val wakeLock = if (!SessionPrefs.isAppForeground || deviceLocked) {
             runCatching {
                 pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gageh:fcm_receive_wake")?.apply {
                     setReferenceCounted(false)
-                    acquire(10_000L)
+                    acquire(14_000L)
                 }
             }.getOrNull()
         } else null
@@ -586,11 +587,7 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
             FcmDiagnostics.lastFcmReceivedType = type.ifBlank { "info" }
 
             if (typeLower == "call_ended" || typeLower == "call_cancel") {
-                GagehNotificationEngine.stopRinging(appCtx)
-                if (trxId.isNotBlank()) {
-                    GagehNotificationEngine.cancel(appCtx, "fcm-call-$trxId")
-                    GagehNotificationEngine.cancel(appCtx, "call-$trxId")
-                }
+                GagehNotificationEngine.cancelCallNotifications(appCtx, trxId)
                 SessionPrefs.recordFcmReceived(appCtx, FcmDiagnostics.lastFcmReceivedType, true)
                 return
             }
@@ -603,8 +600,13 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 ?: remoteMessage.notification?.body?.takeIf { it.isNotBlank() }
                 ?: "Ada pembaruan baru di Gageh Surian."
 
-            val screenOff = pm?.let { !it.isInteractive } ?: false
-            if (SessionPrefs.isAppForeground && !screenOff &&
+            val currentSession = SessionPrefs.getSession(appCtx)
+            val isIncomingCall = typeLower == "call" || typeLower == "incoming_call" || typeLower.contains("call")
+            val sessionOrderMismatch = isIncomingCall && trxId.isNotBlank() && currentSession.activeOrderId != trxId
+
+            if (SessionPrefs.isAppForeground &&
+                !deviceLocked &&
+                !sessionOrderMismatch &&
                 !type.equals("admin", true) &&
                 !type.equals("broadcast", true) &&
                 !type.equals("test_fcm", true)
@@ -613,11 +615,33 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
+            if (trxId.isNotBlank() && currentSession.isLoggedIn) {
+                when {
+                    isIncomingCall && (!currentSession.hasActiveTransaction || currentSession.activeOrderId != trxId) -> {
+                        SessionPrefs.updateTrackedOrder(appCtx, trxId, "accepted")
+                    }
+                    typeLower == "order_accepted" -> {
+                        SessionPrefs.updateTrackedOrder(appCtx, trxId, "accepted")
+                    }
+                    typeLower == "order_arrived" -> {
+                        SessionPrefs.updateTrackedOrder(appCtx, trxId, "arrived")
+                    }
+                }
+            }
+
+            val updatedSession = SessionPrefs.getSession(appCtx)
+            if (isIncomingCall &&
+                updatedSession.needsOngoingForegroundNotification &&
+                (!SessionPrefs.isAppForeground || deviceLocked)
+            ) {
+                runCatching { GagehNotificationEngine.startOrSyncForegroundService(appCtx, wakeImmediately = true) }
+            }
+
             val nowMs = System.currentTimeMillis()
             val rawTag = data["tag"].orEmpty().trim()
             val resolvedTag = when {
                 rawTag.isNotBlank() -> rawTag
-                typeLower.contains("call") -> "fcm-call-${trxId.ifBlank { nowMs.toString() }}"
+                isIncomingCall -> "fcm-call-${trxId.ifBlank { nowMs.toString() }}"
                 typeLower == "chat" -> "fcm-chat-${trxId.ifBlank { nowMs.toString() }}-$nowMs"
                 typeLower == "broadcast" || typeLower == "admin" -> "fcm-broadcast-$nowMs"
                 typeLower == "food_merchant_order" || typeLower == "merchant_order" ->
@@ -628,7 +652,7 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 else -> "fcm-info-$nowMs"
             }
 
-            val dedupKey = if (typeLower.contains("call")) {
+            val dedupKey = if (isIncomingCall) {
                 val callInstance = remoteMessage.messageId?.takeIf { it.isNotBlank() } ?: (nowMs / 3_000L).toString()
                 "fcm-call-${trxId.ifBlank { nowMs.toString() }}-$callInstance"
             } else {
@@ -659,8 +683,8 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 type = type
             )
             SessionPrefs.recordFcmReceived(appCtx, FcmDiagnostics.lastFcmReceivedType, notifyOk)
-            if (!SessionPrefs.isAppForeground &&
-                SessionPrefs.getSession(appCtx).needsOngoingForegroundNotification &&
+            if ((!SessionPrefs.isAppForeground || deviceLocked) &&
+                updatedSession.needsOngoingForegroundNotification &&
                 !GagehNotificationEngine.isForegroundServiceRunning()
             ) {
                 runCatching { GagehNotificationEngine.startOrSyncForegroundService(appCtx, wakeImmediately = true) }

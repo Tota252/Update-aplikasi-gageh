@@ -88,6 +88,9 @@ object BackgroundFirestorePoller {
     private var lastPassengerRecoveryPollMs: Long = 0L
 
     @Volatile
+    private var lastPassengerCallFallbackPollMs: Long = 0L
+
+    @Volatile
     private var lastDriverRecoveryPollMs: Long = 0L
 
     @Volatile
@@ -244,11 +247,15 @@ object BackgroundFirestorePoller {
                     val c2 = async(Dispatchers.IO) { pollIncomingChats(appCtx, latestSession, activeOrderId, token) }
                     c1.await()
                     c2.await()
-                } else if (activeRingingCallTag.isNotBlank()) {
-                    GagehNotificationEngine.stopRinging(appCtx)
-                    GagehNotificationEngine.cancel(appCtx, activeRingingCallTag)
-                    activeRingingCallTag = ""
-                    activeRingingCallTrxId = ""
+                } else {
+                    if (roleLower == "passenger" && !SessionPrefs.isAppForeground) {
+                        pollPassengerIncomingCallsFallback(appCtx, latestSession, token)
+                    }
+                    if (activeRingingCallTag.isNotBlank() && activeStatus == "searching") {
+                        GagehNotificationEngine.cancelCallNotifications(appCtx, activeRingingCallTrxId)
+                        activeRingingCallTag = ""
+                        activeRingingCallTrxId = ""
+                    }
                 }
                 forceOta
             }
@@ -1135,19 +1142,32 @@ object BackgroundFirestorePoller {
         var trxId = session.activeOrderId
         if (trxId.isBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerRecoveryPollMs < 360_000L) return
+            if (nowMs - lastPassengerRecoveryPollMs < 45_000L) return
             lastPassengerRecoveryPollMs = nowMs
             val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 50) ?: return
+            var bestActiveTrx = ""
+            var bestActiveStatus = ""
+            var bestActiveTs = -1L
             for (d in paxOrders) {
                 val f = d.optJSONObject("fields") ?: continue
                 val st = readString(f, "status")
                 if (st == "searching" || st == "accepted" || st == "arrived") {
-                    trxId = readString(f, "trxId").ifBlank { docNameId(d) }
-                    if (trxId.isNotBlank()) {
-                        SessionPrefs.updateTrackedOrder(context, trxId, st)
-                        break
+                    val candidateId = readString(f, "trxId").ifBlank { docNameId(d) }
+                    val ts = maxOf(
+                        readLong(f, "reactivatedByAdminAt", 0L),
+                        readLong(f, "offerSentAt", 0L),
+                        readLong(f, "createdAt", 0L)
+                    )
+                    if (candidateId.isNotBlank() && (bestActiveTrx.isBlank() || ts >= bestActiveTs)) {
+                        bestActiveTrx = candidateId
+                        bestActiveStatus = st
+                        bestActiveTs = ts
                     }
                 }
+            }
+            if (bestActiveTrx.isNotBlank()) {
+                trxId = bestActiveTrx
+                SessionPrefs.updateTrackedOrder(context, bestActiveTrx, bestActiveStatus)
             }
             if (trxId.isBlank()) {
                 lastOrderPollNote = "no_active_order"
@@ -1220,7 +1240,12 @@ object BackgroundFirestorePoller {
             return
         }
 
-        if (status == session.activeOrderStatus) return
+        val offerRound = readLong(fields, "offerRound", 0L)
+        val roundTag = if (offerRound > 0L) "-r$offerRound" else ""
+        val statusEventKey = "pax-status-$trxId-$status$roundTag"
+        val alreadyKnownStatus = status == session.activeOrderStatus &&
+            ((status != "accepted" && status != "arrived") || SessionPrefs.hasSeenEvent(context, statusEventKey))
+        if (alreadyKnownStatus) return
 
         val driverName = readString(fields, "driverName")
         val driverPlat = readString(fields, "driverPlat")
@@ -1231,20 +1256,19 @@ object BackgroundFirestorePoller {
         when (status) {
             "accepted", "arrived" -> {
                 SessionPrefs.updateTrackedOrder(context, trxId, status)
-                val key = "pax-status-$trxId-$status"
-                if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
+                if (SessionPrefs.markEventSeen(context, statusEventKey) && !SessionPrefs.isAppForeground) {
                     val title = if (status == "accepted") "Driver Ditemukan!" else "Driver Sudah Sampai!"
                     val msg = if (status == "accepted") {
                         "Driver $driverName ($driverPlat) sedang menuju titik jemput Anda."
                     } else {
                         "Driver $driverName ($driverPlat) sudah tiba di titik penjemputan!"
                     }
-                    GagehNotificationEngine.notify(context, title, msg, key, true, orderPayload)
+                    GagehNotificationEngine.notify(context, title, msg, statusEventKey, true, orderPayload)
                 }
             }
             "cancelled" -> {
                 SessionPrefs.updateTrackedOrder(context, "", "")
-                val key = "pax-cancel-$trxId"
+                val key = "pax-cancel-$trxId$roundTag"
                 if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
                     val msg = if (cancelledBy == "admin") {
                         "Pesanan ini telah dibatalkan oleh Admin Kontrol."
@@ -1256,7 +1280,7 @@ object BackgroundFirestorePoller {
             }
             "no_driver" -> {
                 SessionPrefs.updateTrackedOrder(context, "", "")
-                val key = "pax-nodrv-$trxId"
+                val key = "pax-nodrv-$trxId$roundTag"
                 if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
                     GagehNotificationEngine.notify(
                         context,
@@ -1270,7 +1294,7 @@ object BackgroundFirestorePoller {
             }
             "completed" -> {
                 SessionPrefs.updateTrackedOrder(context, "", "")
-                val key = "pax-done-$trxId"
+                val key = "pax-done-$trxId$roundTag"
                 if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
                     GagehNotificationEngine.notify(
                         context,
@@ -1285,13 +1309,38 @@ object BackgroundFirestorePoller {
         }
     }
 
+    private fun pollPassengerIncomingCallsFallback(context: Context, session: BackgroundSession, token: String?) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastPassengerCallFallbackPollMs < 40_000L) return
+        lastPassengerCallFallbackPollMs = nowMs
+        val callDocs = runSingleFieldQuery(context, "calls", "receiverId", session.userId, token, limit = 5) ?: return
+        var foundRinging = false
+        for (doc in callDocs) {
+            val fields = doc.optJSONObject("fields") ?: continue
+            val status = readString(fields, "status")
+            if (status == "ringing") {
+                val callTrxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                if (callTrxId.isNotBlank()) {
+                    foundRinging = true
+                    SessionPrefs.updateTrackedOrder(context, callTrxId, "accepted")
+                    handleRingingCallFields(context, session, callTrxId, fields)
+                    break
+                }
+            }
+        }
+        if (!foundRinging && activeRingingCallTrxId.isNotBlank() && session.activeOrderId.isBlank()) {
+            GagehNotificationEngine.cancelCallNotifications(context, activeRingingCallTrxId)
+            activeRingingCallTag = ""
+            activeRingingCallTrxId = ""
+        }
+    }
+
     private fun pollIncomingCall(context: Context, session: BackgroundSession, trxId: String, token: String?) {
         val doc = fetchDocument(context, "calls/$trxId", token)
         val fields = doc?.optJSONObject("fields")
         if (fields == null) {
-            if (activeRingingCallTrxId == trxId && activeRingingCallTag.isNotBlank()) {
-                GagehNotificationEngine.stopRinging(context)
-                GagehNotificationEngine.cancel(context, activeRingingCallTag)
+            if (activeRingingCallTrxId == trxId) {
+                GagehNotificationEngine.cancelCallNotifications(context, trxId)
                 activeRingingCallTag = ""
                 activeRingingCallTrxId = ""
             }
@@ -1300,38 +1349,48 @@ object BackgroundFirestorePoller {
         val status = readString(fields, "status")
         val receiverId = readString(fields, "receiverId")
         if (status == "ringing" && receiverId == session.userId) {
-            val callerName = readString(fields, "callerName").ifBlank { "Partner" }
-            val callerId = readString(fields, "callerId")
-            val createdAt = readLong(fields, "createdAt", 0L)
-            val key = "call-${trxId}_$createdAt"
-            activeRingingCallTrxId = trxId
-            activeRingingCallTag = key
-            if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
-                val payload = JSONObject().apply {
-                    put("trxId", trxId)
-                    put("callerId", callerId)
-                    put("callerName", callerName)
-                    put("receiverId", receiverId)
-                    put("status", status)
-                    put("createdAt", createdAt)
-                }.toString()
-                GagehNotificationEngine.notify(
-                    context,
-                    "Panggilan Suara Masuk",
-                    "$callerName menelepon Anda. Ketuk untuk mengangkat panggilan.",
-                    key,
-                    true,
-                    payload,
-                    type = "call"
-                )
-            }
+            handleRingingCallFields(context, session, trxId, fields)
         } else if (activeRingingCallTrxId == trxId && (status == "ended" || status == "connected")) {
-            GagehNotificationEngine.stopRinging(context)
-            if (activeRingingCallTag.isNotBlank()) {
-                GagehNotificationEngine.cancel(context, activeRingingCallTag)
-            }
+            GagehNotificationEngine.cancelCallNotifications(context, trxId)
             activeRingingCallTag = ""
             activeRingingCallTrxId = ""
+        }
+    }
+
+    private fun handleRingingCallFields(
+        context: Context,
+        session: BackgroundSession,
+        trxId: String,
+        fields: JSONObject
+    ) {
+        val callerName = readString(fields, "callerName").ifBlank { "Partner" }
+        val callerId = readString(fields, "callerId")
+        val receiverId = readString(fields, "receiverId").ifBlank { session.userId }
+        val status = readString(fields, "status")
+        val createdAt = readLong(fields, "createdAt", 0L)
+        val key = "call-${trxId}_$createdAt"
+        activeRingingCallTrxId = trxId
+        activeRingingCallTag = key
+        if (SessionPrefs.markEventSeen(context, key) &&
+            (!SessionPrefs.isAppForeground || GagehNotificationEngine.isDeviceLockedOrScreenOff(context))
+        ) {
+            val payload = JSONObject().apply {
+                put("trxId", trxId)
+                put("callerId", callerId)
+                put("callerName", callerName)
+                put("receiverId", receiverId)
+                put("status", status)
+                put("createdAt", createdAt)
+            }.toString()
+            GagehNotificationEngine.notify(
+                context,
+                "Panggilan Suara Masuk",
+                "$callerName menelepon Anda. Ketuk untuk mengangkat panggilan.",
+                key,
+                true,
+                payload,
+                type = "call"
+            )
         }
     }
 

@@ -20,8 +20,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.app.KeyguardManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Binder
@@ -130,6 +132,18 @@ object GagehNotificationEngine {
 
     @Volatile
     private var ringingWakeLock: PowerManager.WakeLock? = null
+
+    @Volatile
+    private var activeRingKind: String = ""
+
+    @Volatile
+    private var activeRingTrxId: String = ""
+
+    @Volatile
+    private var lastStopRingingMs: Long = 0L
+
+    private var ringAudioFocusRequest: AudioFocusRequest? = null
+    private val activeCallNotifTags = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private val audioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -295,7 +309,9 @@ object GagehNotificationEngine {
         )
 
         val nonDismissibleOrder = isNonDismissibleOrderNotification(cleanTag, type)
+        val isCallNotif = isIncomingCallTag(cleanTag, payloadJson, type)
         val longRing = isLongRingNotification(cleanTag, type)
+        val appInBgOrLocked = !SessionPrefs.isAppForeground || isDeviceLockedOrScreenOff(appCtx)
         val channelId = resolveChannelId(cleanTag, urgent, type)
         val category = when (channelId) {
             CHANNEL_CALL -> NotificationCompat.CATEGORY_CALL
@@ -338,38 +354,43 @@ object GagehNotificationEngine {
         val notification = builder.build().apply {
             if (nonDismissibleOrder) {
                 flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR or Notification.FLAG_INSISTENT
-            } else if (longRing && !SessionPrefs.isAppForeground) {
+            } else if (longRing && (appInBgOrLocked || isCallNotif)) {
                 flags = flags or Notification.FLAG_INSISTENT
             }
         }
 
         return try {
-            if ((longRing || urgent || nonDismissibleOrder) && !SessionPrefs.isAppForeground) {
+            if ((longRing || urgent || nonDismissibleOrder) && (appInBgOrLocked || isCallNotif)) {
                 wakeScreenBriefly(appCtx)
             }
             if (nonDismissibleOrder) {
                 SessionPrefs.addOngoingOrderTag(appCtx, cleanTag)
             }
+            if (isCallNotif) {
+                activeCallNotifTags.add(cleanTag)
+            }
             NotificationManagerCompat.from(appCtx).notify(notifId, notification)
             noteSystemNotificationPlayed()
-            if (longRing && !SessionPrefs.isAppForeground) {
+            if (longRing && (appInBgOrLocked || isCallNotif)) {
                 val lowerTag = cleanTag.lowercase()
                 val ringKind = when {
-                    lowerTag.startsWith("call-") ||
-                        lowerTag.startsWith("fcm-call-") ||
-                        lowerTag.contains("incoming-call") ||
-                        type.equals("call", ignoreCase = true) ||
-                        type.equals("incoming_call", ignoreCase = true) -> "call"
+                    isCallNotif -> "call"
                     lowerTag.startsWith("chat-") ||
                         lowerTag.startsWith("fcm-chat-") ||
                         type.equals("chat", ignoreCase = true) -> "chat"
                     else -> "order"
                 }
+                if (ringKind == "call") {
+                    activeRingKind = "call"
+                    if (trxId.isNotBlank()) activeRingTrxId = trxId
+                }
                 scheduleRingFallback(
                     context = appCtx,
                     kind = ringKind,
-                    delayMs = 1_500L,
-                    maxDurationMs = 0L
+                    delayMs = if (ringKind == "call") 600L else 1_500L,
+                    maxDurationMs = if (ringKind == "call") 45_000L else 0L,
+                    allowWhenForeground = isCallNotif,
+                    trxId = trxId
                 )
             }
             true
@@ -384,8 +405,38 @@ object GagehNotificationEngine {
         if (tag.isBlank()) return
         val appCtx = context.applicationContext
         SessionPrefs.removeOngoingOrderTag(appCtx, tag)
+        activeCallNotifTags.remove(tag)
         runCatching {
             NotificationManagerCompat.from(appCtx).cancel(resolveNotificationId(tag))
+        }
+    }
+
+    fun cancelCallNotifications(context: Context, trxId: String = "") {
+        val appCtx = context.applicationContext
+        val cleanTrx = trxId.trim()
+        stopRinging(appCtx)
+        val tracked = synchronized(activeCallNotifTags) { activeCallNotifTags.toList() }
+        for (tag in tracked) {
+            if (cleanTrx.isBlank() || tag.contains(cleanTrx, ignoreCase = true)) {
+                cancel(appCtx, tag)
+            }
+        }
+        if (cleanTrx.isNotBlank()) {
+            cancel(appCtx, "fcm-call-$cleanTrx")
+            cancel(appCtx, "call-$cleanTrx")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching {
+                val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.activeNotifications?.forEach { sbn ->
+                    if (sbn.id == BG_SERVICE_NOTIF_ID) return@forEach
+                    val isCallChannel = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        sbn.notification?.channelId == CHANNEL_CALL
+                    if (isCallChannel) {
+                        nm.cancel(sbn.id)
+                    }
+                }
+            }
         }
     }
 
@@ -966,27 +1017,63 @@ object GagehNotificationEngine {
         }
     }
 
+    fun isIncomingCallTag(tag: String, payloadJson: String = "", type: String = ""): Boolean {
+        val lowerTag = tag.trim().lowercase()
+        val lowerType = type.trim().lowercase()
+        if (lowerTag.startsWith("call-") ||
+            lowerTag.startsWith("fcm-call-") ||
+            lowerTag.contains("incoming-call") ||
+            lowerType == "call" ||
+            lowerType == "incoming_call"
+        ) {
+            return true
+        }
+        if (payloadJson.isNotBlank()) {
+            val pType = runCatching {
+                JSONObject(payloadJson).optString("type").trim().lowercase()
+            }.getOrDefault("")
+            if (pType == "call" || pType == "incoming_call") return true
+        }
+        return false
+    }
+
+    fun isCallRingingActive(): Boolean = activeRingKind == "call"
+
+    fun isDeviceLockedOrScreenOff(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val screenOff = pm?.let { !it.isInteractive } ?: false
+        val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val locked = km?.isKeyguardLocked ?: false
+        return screenOff || locked
+    }
+
     fun scheduleRingFallback(
         context: Context,
         kind: String = "order",
         delayMs: Long = 1_800L,
-        maxDurationMs: Long = 30_000L
+        maxDurationMs: Long = 30_000L,
+        allowWhenForeground: Boolean = false,
+        trxId: String = ""
     ) {
         val appCtx = context.applicationContext
         val safeDelayMs = delayMs.coerceAtLeast(300L)
+        val scheduledAtMs = System.currentTimeMillis()
         val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = runCatching {
             pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gageh:ring_fallback_wake")?.apply {
                 setReferenceCounted(false)
-                acquire(safeDelayMs + 4_000L)
+                acquire(safeDelayMs + 5_000L)
             }
         }.getOrNull()
         fallbackRingRunnable?.let { mainHandler.removeCallbacks(it) }
         val starter = Runnable {
             fallbackRingRunnable = null
             try {
-                if (ringPlayer == null && !SessionPrefs.isAppForeground) {
-                    startRinging(appCtx, kind, maxDurationMs)
+                if (lastStopRingingMs > scheduledAtMs) return@Runnable
+                val shouldRing = allowWhenForeground || !SessionPrefs.isAppForeground || isDeviceLockedOrScreenOff(appCtx)
+                if (ringPlayer == null && shouldRing) {
+                    startRinging(appCtx, kind, maxDurationMs, trxId)
                 }
             } finally {
                 runCatching {
@@ -998,12 +1085,19 @@ object GagehNotificationEngine {
         mainHandler.postDelayed(starter, safeDelayMs)
     }
 
-    fun startRinging(context: Context, kind: String = "call", maxDurationMs: Long = 45_000L) {
+    fun startRinging(
+        context: Context,
+        kind: String = "call",
+        maxDurationMs: Long = 45_000L,
+        trxId: String = ""
+    ) {
         val appCtx = context.applicationContext
         fallbackRingRunnable?.let { mainHandler.removeCallbacks(it) }
         fallbackRingRunnable = null
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable = null
+        activeRingKind = kind
+        if (trxId.isNotBlank()) activeRingTrxId = trxId
 
         val lockDuration = if (maxDurationMs > 0L) maxDurationMs + 4_000L else 30 * 60 * 1000L
         runCatching {
@@ -1029,13 +1123,25 @@ object GagehNotificationEngine {
 
                 val ringVol = am?.getStreamVolume(AudioManager.STREAM_RING) ?: 1
                 val notifVol = am?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 1
-                if (ringerMode == AudioManager.RINGER_MODE_NORMAL && (ringVol > 0 || notifVol > 0)) {
+                val musicVol = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 1
+                if (ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+                    (ringVol > 0 || notifVol > 0 || (kind == "call" && musicVol > 0))
+                ) {
                     val rawRes = when (kind) {
                         "order" -> R.raw.notif_order
                         "chat" -> R.raw.notif_chat
                         else -> R.raw.ring_call
                     }
-                    playRawResourceOnStream(appCtx, rawRes, looping = true, attrs = ringAudioAttributes)
+                    val attrsToUse = when {
+                        ringVol > 0 -> ringAudioAttributes
+                        notifVol > 0 -> notifAudioAttributes
+                        else -> AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    }
+                    requestRingAudioFocus(am, attrsToUse)
+                    playRawResourceOnStream(appCtx, rawRes, looping = true, attrs = attrsToUse)
                 }
             }
         }
@@ -1048,6 +1154,9 @@ object GagehNotificationEngine {
     }
 
     fun stopRinging(context: Context? = null) {
+        lastStopRingingMs = System.currentTimeMillis()
+        activeRingKind = ""
+        activeRingTrxId = ""
         fallbackRingRunnable?.let { mainHandler.removeCallbacks(it) }
         fallbackRingRunnable = null
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -1058,7 +1167,42 @@ object GagehNotificationEngine {
         val appCtx = context?.applicationContext
         audioExecutor.execute {
             releaseRingPlayerInternal()
-            appCtx?.let { stopVibration(it) }
+            appCtx?.let {
+                stopVibration(it)
+                val am = it.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                abandonRingAudioFocus(am)
+            }
+        }
+    }
+
+    private fun requestRingAudioFocus(am: AudioManager?, attrs: AudioAttributes) {
+        if (am == null) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                abandonRingAudioFocus(am)
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .build()
+                    .also { ringAudioFocusRequest = it }
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_RING, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        }
+    }
+
+    private fun abandonRingAudioFocus(am: AudioManager?) {
+        if (am == null) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ringAudioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                ringAudioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
         }
     }
 

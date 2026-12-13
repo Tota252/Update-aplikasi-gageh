@@ -364,7 +364,13 @@ class MainActivity : ComponentActivity() {
         val currentTag = lastCapturedNotifTag.ifBlank {
             intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_TAG).orEmpty()
         }
-        if (!viewModel.uiState.value.isInVoiceCall) {
+        val currentPayload = pendingNotifClick?.payloadJson
+            ?: intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_PAYLOAD).orEmpty()
+        val isCallWake = GagehNotificationEngine.isIncomingCallTag(currentTag, currentPayload)
+        if (!viewModel.uiState.value.isInVoiceCall &&
+            !isCallWake &&
+            !GagehNotificationEngine.isCallRingingActive()
+        ) {
             GagehNotificationEngine.stopRinging(this)
         }
         lastCapturedNotifTag = ""
@@ -473,8 +479,9 @@ class MainActivity : ComponentActivity() {
         val body = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_BODY).orEmpty()
         val trxId = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_TRX_ID).orEmpty()
         val payloadJson = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_PAYLOAD).orEmpty()
+        val isCallNotif = GagehNotificationEngine.isIncomingCallTag(tag, payloadJson)
         lastCapturedNotifTag = tag
-        if (!tag.startsWith("call-")) {
+        if (!isCallNotif) {
             GagehNotificationEngine.stopRinging(this)
         }
         pendingNotifClick = PendingNotifClick(tag, title, body, trxId, payloadJson)
