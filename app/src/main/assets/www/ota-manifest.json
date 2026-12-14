@@ -1,11 +1,11 @@
 {
-  "version": "1.1.9",
+  "version": "1.2.0",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Mode Hemat Data & Koneksi Cepat Sinyal Lemah",
-  "message": "Mempercepat pengambilan data Firestore secara drastis meski pada koneksi internet sangat lemah dengan memangkas muatan data berat saat sinkronisasi awal."
+  "title": "Hemat Kuota Firestore & Mode Anti-429",
+  "message": "Menghapus pembacaan ganda Firestore, menambah pemutus sirkuit HTTP 429 otomatis agar aplikasi tidak macet saat kuota penuh, serta mempercepat sinkronisasi di jaringan internet lemah."
 }

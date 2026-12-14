@@ -61,6 +61,9 @@ object BackgroundFirestorePoller {
     private var tokenExpiresAtMs: Long = 0L
 
     @Volatile
+    private var quotaCooldownUntilMs: Long = 0L
+
+    @Volatile
     private var fallbackBaselineMs: Long = System.currentTimeMillis()
 
     @Volatile
@@ -177,7 +180,10 @@ object BackgroundFirestorePoller {
             if (!session.isLoggedIn || SessionPrefs.isAppForeground) return
 
             val nowMs = System.currentTimeMillis()
-            if ((nowMs - lastPollStartMs) < 8_000L) return
+            if (nowMs < quotaCooldownUntilMs) return
+            val hasActiveOrder = session.activeOrderId.isNotBlank()
+            val minGapMs = if (hasActiveOrder) 10_000L else 25_000L
+            if ((nowMs - lastPollStartMs) < minGapMs) return
             lastPollStartMs = nowMs
 
             lastAuthError = ""
@@ -896,10 +902,11 @@ object BackgroundFirestorePoller {
         }
 
         val nowMs = System.currentTimeMillis()
-        val shouldScanReadyMerch = currentTrackedId.isBlank() || (nowMs - lastMerchantReadyScanMs >= 20_000L)
+        val merchScanIntervalMs = if (currentTrackedId.isBlank()) 40_000L else 60_000L
+        val shouldScanReadyMerch = (nowMs - lastMerchantReadyScanMs >= merchScanIntervalMs)
         val readyDocs = if ((session.isOnline || currentTrackedId.isNotBlank()) && shouldScanReadyMerch) {
             lastMerchantReadyScanMs = nowMs
-            runSingleFieldQuery(context, "orders", "foodStatus", "admin_approved_preparing", token, limit = 15)
+            runSingleFieldQuery(context, "orders", "foodStatus", "admin_approved_preparing", token, limit = 10)
         } else null
 
         if (readyDocs != null) {
@@ -941,9 +948,9 @@ object BackgroundFirestorePoller {
             }
         }
 
-        if (activeMerchOrderId.isBlank() && (nowMs - lastMerchantRecoveryPollMs >= 360_000L)) {
+        if (activeMerchOrderId.isBlank() && (nowMs - lastMerchantRecoveryPollMs >= 900_000L)) {
             lastMerchantRecoveryPollMs = nowMs
-            val recoveryDocs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 20)
+            val recoveryDocs = runSingleFieldQuery(context, "orders", "merchantId", session.userId, token, limit = 10)
             if (recoveryDocs == null && readyDocs == null) {
                 lastOrderPollNote = "merch_query_failed"
                 return
@@ -1088,8 +1095,7 @@ object BackgroundFirestorePoller {
                 lastOrderPollNote = "offline_skip"
                 return
             }
-            val searchingDocs = runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 10)
-                ?: runSingleFieldQuery(context, "orders", "status", "searching", token, limit = 15)
+            val searchingDocs = runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 5)
             if (searchingDocs == null) {
                 lastOrderPollNote = "query_failed"
                 return
@@ -1142,9 +1148,9 @@ object BackgroundFirestorePoller {
         var trxId = session.activeOrderId
         if (trxId.isBlank()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerRecoveryPollMs < 45_000L) return
+            if (nowMs - lastPassengerRecoveryPollMs < 600_000L) return
             lastPassengerRecoveryPollMs = nowMs
-            val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 50) ?: return
+            val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 10) ?: return
             var bestActiveTrx = ""
             var bestActiveStatus = ""
             var bestActiveTs = -1L
@@ -1311,7 +1317,7 @@ object BackgroundFirestorePoller {
 
     private fun pollPassengerIncomingCallsFallback(context: Context, session: BackgroundSession, token: String?) {
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastPassengerCallFallbackPollMs < 40_000L) return
+        if (nowMs - lastPassengerCallFallbackPollMs < 240_000L) return
         lastPassengerCallFallbackPollMs = nowMs
         val callDocs = runSingleFieldQuery(context, "calls", "receiverId", session.userId, token, limit = 5) ?: return
         var foundRinging = false
@@ -1509,6 +1515,10 @@ object BackgroundFirestorePoller {
                         }
                         return@use Triple("__RETRY__", resp.code, "")
                     }
+                    if (resp.code == 429) {
+                        quotaCooldownUntilMs = System.currentTimeMillis() + 5 * 60_000L
+                        return Triple(null, 429, "GET_HTTP_429_QUOTA")
+                    }
                     if (!resp.isSuccessful) {
                         return Triple(null, resp.code, "GET_HTTP_${resp.code}")
                     }
@@ -1541,6 +1551,11 @@ object BackgroundFirestorePoller {
                             return@use "__RETRY__NO_TOKEN__"
                         }
                         return@use "__RETRY__"
+                    }
+                    if (resp.code == 429) {
+                        quotaCooldownUntilMs = System.currentTimeMillis() + 5 * 60_000L
+                        lastQueryError = "PATCH_HTTP_429_QUOTA"
+                        return null
                     }
                     if (!resp.isSuccessful) {
                         lastQueryError = "PATCH_HTTP_${resp.code}"
@@ -1576,6 +1591,11 @@ object BackgroundFirestorePoller {
                             return@use "__RETRY__NO_TOKEN__"
                         }
                         return@use "__RETRY__"
+                    }
+                    if (resp.code == 429) {
+                        quotaCooldownUntilMs = System.currentTimeMillis() + 5 * 60_000L
+                        lastQueryError = "POST_HTTP_429_QUOTA"
+                        return null
                     }
                     if (!resp.isSuccessful) {
                         lastQueryError = "POST_HTTP_${resp.code}"

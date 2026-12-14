@@ -952,6 +952,7 @@
       lastSyncAt: 0,
       syncMode: "Memuat...",
       syncError: "",
+      quotaCooldownUntil: 0,
       nowMs: Date.now()
     };
 
@@ -1081,17 +1082,38 @@
       return out;
     }
 
-    async function fetchRestCollection(colPath, maxPages = 3, pageSize = 100) {
+    const LIGHT_MON_FIELDS = {
+      drivers: ["id","name","wa","plat","vehicle","balance","isOnline","server","lat","lng","kecamatan","currentLocation","createdAt","lastSeen","activationStatus","isActivated","isSuspended","status","deletedByAdmin"],
+      merchants: ["id","merchantName","storeName","name","ownerName","wa","balance","isOnline","server","lat","lng","kecamatan","currentLocation","activationStatus","isActivated","isSuspended","status","deletedByAdmin","createdAt","lastSeen"],
+      orders: ["trxId","status","foodStatus","serviceType","isFoodOrder","paxId","paxName","paxWa","driverId","driverName","driverPlat","merchantId","merchantName","pickup","destination","fare","shippingFee","foodSubtotal","totalBuyerPay","server","createdAt","acceptedAt","arrivedAt","completedAt","cancelledAt","cancelledBy"],
+      topups: ["trxId","driverId","driverName","merchantId","merchantName","accountId","accountName","amount","status","bankTarget","createdAt","approvedAt","rejectedAt","accountRole"],
+      food_menus: ["id","name","merchantId","merchantName","price","category","stock","isAvailable","approvalStatus","createdAt","updatedAt","deletedByAdmin"]
+    };
+
+    async function fetchRestCollection(colPath, maxPages = 1, pageSize = 80) {
+      if (state.quotaCooldownUntil && Date.now() < state.quotaCooldownUntil) {
+        const err = new Error("HTTP 429 (Kuota harian Firestore penuh)");
+        err.httpStatus = 429;
+        throw err;
+      }
       const results = [];
       let pageToken = "";
+      const fp = LIGHT_MON_FIELDS[colPath] || null;
+      const maskQs = fp ? fp.map((f) => `&mask.fieldPaths=${encodeURIComponent(f)}`).join("") : "";
       for (let p = 0; p < maxPages; p++) {
-        let url = `${FIRESTORE_REST_BASE}/${colPath}?pageSize=${pageSize}&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+        let url = `${FIRESTORE_REST_BASE}/${colPath}?pageSize=${pageSize}&key=${encodeURIComponent(firebaseConfig.apiKey)}${maskQs}`;
         if (pageToken) url += `&pageToken=${encodeURIComponent(pageToken)}`;
         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
         try {
           const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
           if (timer) clearTimeout(timer);
+          if (resp.status === 429) {
+            state.quotaCooldownUntil = Date.now() + 120000;
+            const qErr = new Error("HTTP 429: Kuota baca harian Firebase penuh (RESOURCE_EXHAUSTED).");
+            qErr.httpStatus = 429;
+            throw qErr;
+          }
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const data = await resp.json();
           if (Array.isArray(data.documents)) {
@@ -1111,24 +1133,30 @@
     }
 
     async function fetchRestDoc(docPath) {
+      if (state.quotaCooldownUntil && Date.now() < state.quotaCooldownUntil) return null;
       const url = `${FIRESTORE_REST_BASE}/${docPath}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
       const resp = await fetch(url);
+      if (resp.status === 429) {
+        state.quotaCooldownUntil = Date.now() + 120000;
+        return null;
+      }
       if (!resp.ok) return null;
       const data = await resp.json();
       return decodeRestDoc(data);
     }
 
     async function hydrateViaRest(silent = false) {
+      if (state.quotaCooldownUntil && Date.now() < state.quotaCooldownUntil) return false;
       try {
         const [drivers, passengers, merchants, locs, orders, topups, cs, menus, foodCfg] = await Promise.all([
-          fetchRestCollection("drivers", 3, 100),
-          fetchRestCollection("passengers", 4, 100),
-          fetchRestCollection("merchants", 3, 100),
-          fetchRestCollection("account_locations", 4, 100),
-          fetchRestCollection("orders", 3, 100),
-          fetchRestCollection("topups", 2, 100),
-          fetchRestCollection("cs_reports", 2, 100),
-          fetchRestCollection("food_menus", 3, 100).catch(() => []),
+          fetchRestCollection("drivers", 1, 70),
+          fetchRestCollection("passengers", 1, 80),
+          fetchRestCollection("merchants", 1, 45),
+          fetchRestCollection("account_locations", 1, 80),
+          fetchRestCollection("orders", 1, 70),
+          fetchRestCollection("topups", 1, 40),
+          fetchRestCollection("cs_reports", 1, 40),
+          fetchRestCollection("food_menus", 1, 60).catch(() => []),
           fetchRestDoc("app_config/food_config").catch(() => null)
         ]);
         state.drivers = drivers.sort((a, b) => Number(b.lastSeen || b.createdAt || 0) - Number(a.lastSeen || a.createdAt || 0));
@@ -1152,7 +1180,14 @@
         renderAll();
         return true;
       } catch (err) {
-        if (!silent && !state.sdkConnected && !state.restHydrated) {
+        const isQuota = Number(err?.httpStatus) === 429 || /429|quota|resource_exhausted/i.test(String(err?.message || ""));
+        if (isQuota) {
+          state.quotaCooldownUntil = Date.now() + 120000;
+          state.initialLoading = false;
+          state.syncError = "Batas kuota harian Firebase (Spark 50rb baca/hari) sedang penuh (HTTP 429). Tunggu reset tiap 14:00 WIB atau upgrade ke Blaze.";
+          updateSyncBanner();
+          renderAll();
+        } else if (!silent && !state.sdkConnected && !state.restHydrated) {
           state.initialLoading = false;
           state.syncError = `Gagal memuat data Firestore: ${err?.message || "Periksa koneksi internet Anda."}`;
           updateSyncBanner();
@@ -1284,11 +1319,12 @@
       if (restPollTimer) return;
       restPollTimer = setInterval(() => {
         if (document.visibilityState === "hidden") return;
+        if (state.quotaCooldownUntil && Date.now() < state.quotaCooldownUntil) return;
         // Poll via REST ONLY when real-time SDK onSnapshot has not connected
         if (!state.sdkConnected) {
           hydrateViaRest(true);
         }
-      }, 20000);
+      }, 30000);
     }
 
     function startRealtimeListeners() {

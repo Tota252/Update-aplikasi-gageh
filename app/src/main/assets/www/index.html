@@ -2917,9 +2917,9 @@
                 auth = firebase.auth();
                 db = firebase.firestore();
                 try {
-                    db.settings({ experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false, merge: true });
+                    db.settings({ experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false });
                 } catch (_) {
-                    try { db.settings({ experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false }); } catch (__) {}
+                    try { db.settings({ experimentalForceLongPolling: true }); } catch (__) {}
                 }
                 try {
                     if (typeof db.enablePersistence === 'function') {
@@ -4816,8 +4816,45 @@
             'merchantLat', 'merchantLng', 'continuousRandomLoop'
         ];
 
+        let firestoreQuotaCooldownUntilMs = 0;
+        let lastQuotaToastAtMs = 0;
+
+        function isFirestoreQuotaCoolingDown() {
+            return Date.now() < firestoreQuotaCooldownUntilMs;
+        }
+
+        function isFirestoreQuotaError(err) {
+            if (!err) return false;
+            if (err.isQuotaExceeded || Number(err.httpStatus) === 429) return true;
+            const code = String(err.code || '').toLowerCase();
+            const msg = String(err.message || err || '').toLowerCase();
+            return code === 'resource-exhausted' || msg.includes('429') || msg.includes('quota exceeded') || msg.includes('resource_exhausted');
+        }
+
+        function createFirestoreQuotaError() {
+            const err = new Error('Kuota baca harian server Firebase penuh (HTTP 429). Coba beberapa saat lagi.');
+            err.httpStatus = 429;
+            err.code = 'resource-exhausted';
+            err.isQuotaExceeded = true;
+            return err;
+        }
+
+        function markFirestoreQuotaExceeded(durationMs = 60000) {
+            const nextUntil = Date.now() + durationMs;
+            if (nextUntil > firestoreQuotaCooldownUntilMs) {
+                firestoreQuotaCooldownUntilMs = nextUntil;
+            }
+            const now = Date.now();
+            if ((now - lastQuotaToastAtMs) > 60000 && typeof window.showTopToast === 'function') {
+                lastQuotaToastAtMs = now;
+                try {
+                    window.showTopToast('Batas kuota server Firebase tercapai (429). Menampilkan cache lokal.', 'warning');
+                } catch (_) {}
+            }
+        }
+
         async function fetchFirestoreDocViaRestSafe(colName, docId, timeoutMs = 4500, fieldPaths = null) {
-            if (!colName || !docId) return null;
+            if (!colName || !docId || isFirestoreQuotaCoolingDown()) return null;
             const maskQs = (Array.isArray(fieldPaths) && fieldPaths.length)
                 ? fieldPaths.map((f) => `&mask.fieldPaths=${encodeURIComponent(f)}`).join('')
                 : '';
@@ -4828,6 +4865,10 @@
                 try {
                     const headers = token ? { Authorization: `Bearer ${token}` } : {};
                     const resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+                    if (resp.status === 429) {
+                        markFirestoreQuotaExceeded(60000);
+                        throw createFirestoreQuotaError();
+                    }
                     if (!resp.ok) {
                         const err = new Error(`HTTP ${resp.status}`);
                         err.httpStatus = resp.status;
@@ -4845,8 +4886,14 @@
             try {
                 return await doFetch(idToken);
             } catch (err) {
+                if (isFirestoreQuotaError(err)) {
+                    markFirestoreQuotaExceeded(60000);
+                    return null;
+                }
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
-                    try { return await doFetch(null); } catch (_) {}
+                    try { return await doFetch(null); } catch (retryErr) {
+                        if (isFirestoreQuotaError(retryErr)) markFirestoreQuotaExceeded(60000);
+                    }
                 }
                 return null;
             }
@@ -4862,9 +4909,10 @@
 
         async function fastSyncStateFromFirebase(force = false) {
             if (!db || isLoggingOut || !appState.role || !appState.userData?.id) return;
+            if (isFirestoreQuotaCoolingDown()) return;
             const now = Date.now();
             if (!force && inFlightFastSyncPromise) return inFlightFastSyncPromise;
-            if (!force && (now - lastFastSyncMs) < 4000) return;
+            if (!force && (now - lastFastSyncMs) < 5000) return;
             lastFastSyncMs = now;
             inFlightFastSyncPromise = (async () => {
                 try {
@@ -4882,7 +4930,6 @@
                     const canUseLightMerchant = role === 'merchant' && (Boolean(appState.userData?.storeFrontPhoto || appState.userData?.ownerPhoto) || Boolean(getLocalMerchantApprovalState(userId)?.approved));
                     const profileFieldsMask = canUseLightDriver ? LIGHT_DRIVER_SYNC_FIELDS : (canUseLightMerchant ? LIGHT_MERCHANT_SYNC_FIELDS : null);
 
-                    const profSdkPromise = getPublicDoc(col, userId).get().catch(() => null);
                     const profRestPromise = fetchFirestoreDocViaRestSafe(col, userId, 4800, profileFieldsMask).catch(() => null);
 
                     let ownedOrdersPromise = Promise.resolve(null);
@@ -4892,14 +4939,14 @@
                         const needDrvTargeted = force || !unsubOrders;
                         if (needDrvAssigned) {
                             ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'driverId', 'EQUAL', { stringValue: String(userId) }, 25, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'driverId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('driverId', '==', userId).get(),
                                 5000
                             ).then(_wrapSnapRows).catch(() => null);
                         }
                         if (needDrvTargeted) {
                             targetedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'targetDriverId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'targetDriverId', 'EQUAL', { stringValue: String(userId) }, 15, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('targetDriverId', '==', userId).get(),
                                 5000
                             ).then(_wrapSnapRows).catch(() => null);
@@ -4907,33 +4954,40 @@
                     } else if (needOrderFetch) {
                         if (role === 'merchant') {
                             ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'merchantId', 'EQUAL', { stringValue: String(userId) }, 40, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'merchantId', 'EQUAL', { stringValue: String(userId) }, 30, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('merchantId', '==', userId).get(),
                                 5200
                             ).then(_wrapSnapRows).catch(() => null);
                         } else {
                             ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(userId) }, 15, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('paxId', '==', userId).get(),
                                 5000
                             ).then(_wrapSnapRows).catch(() => null);
                         }
                     }
 
-                    const [profSnap, restProfileDirect, ownedOrdersSnap, targetedOrdersSnap] = await Promise.all([
-                        profSdkPromise,
+                    const [restProfileDirect, ownedOrdersSnap, targetedOrdersSnap] = await Promise.all([
                         profRestPromise,
                         ownedOrdersPromise,
                         targetedOrdersPromise
                     ]);
 
-                    const profFromCache = Boolean(profSnap?.metadata?.fromCache);
                     let restDriverDoc = restProfileDirect;
-                    if (!restDriverDoc && (role === 'driver' || role === 'merchant') && (!profSnap || !profSnap.exists || profFromCache)) {
-                        restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 4500, profileFieldsMask)
-                            .then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null)
-                            .catch(() => null);
+                    let profSnap = null;
+                    if (!restDriverDoc && !isFirestoreQuotaCoolingDown()) {
+                        profSnap = await withTimeoutPromise(
+                            getPublicDoc(col, userId).get(),
+                            3500,
+                            'Profile timeout'
+                        ).catch(() => null);
+                        if (!profSnap?.exists && (role === 'driver' || role === 'merchant') && !isFirestoreQuotaCoolingDown()) {
+                            restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 4000, profileFieldsMask)
+                                .then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null)
+                                .catch(() => null);
+                        }
                     }
+                    const profFromCache = Boolean(profSnap?.metadata?.fromCache);
                     const serverDriverObj = restDriverDoc || (profSnap && profSnap.exists && !profFromCache ? profSnap.data() : null);
                     const resolvedProfileObj = serverDriverObj || (profSnap && profSnap.exists ? profSnap.data() : null);
 
@@ -5214,7 +5268,7 @@
         }
 
         async function fetchOrderViaRestSafe(trxId, timeoutMs = 4500) {
-            if (!trxId) return null;
+            if (!trxId || isFirestoreQuotaCoolingDown()) return null;
             const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/orders/${encodeURIComponent(trxId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
             const idToken = getFastCachedFirebaseIdToken();
             const doFetch = async (useToken) => {
@@ -5224,6 +5278,10 @@
                     const headers = {};
                     if (useToken && idToken) headers['Authorization'] = `Bearer ${idToken}`;
                     const resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+                    if (resp.status === 429) {
+                        markFirestoreQuotaExceeded(60000);
+                        throw createFirestoreQuotaError();
+                    }
                     if (!resp.ok) {
                         const err = new Error(`HTTP ${resp.status}`);
                         err.httpStatus = resp.status;
@@ -5238,8 +5296,14 @@
             try {
                 return await doFetch(Boolean(idToken));
             } catch (err) {
+                if (isFirestoreQuotaError(err)) {
+                    markFirestoreQuotaExceeded(60000);
+                    return null;
+                }
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
-                    try { return await doFetch(false); } catch (_) {}
+                    try { return await doFetch(false); } catch (retryErr) {
+                        if (isFirestoreQuotaError(retryErr)) markFirestoreQuotaExceeded(60000);
+                    }
                 }
                 return null;
             }
@@ -5248,15 +5312,12 @@
         async function fetchOrderSnapshotSafe(trxId) {
             if (!trxId) return null;
             try {
-                const restPromise = fetchOrderViaRestSafe(trxId, 3800);
-                const sdkPromise = db
-                    ? ensureFirebaseAuth().then(() => getPublicDoc('orders', trxId).get()).then(s => (s && s.exists ? s.data() : null)).catch(() => null)
-                    : Promise.resolve(null);
-                const first = await Promise.race([
-                    restPromise.then(r => r || sdkPromise),
-                    sdkPromise.then(r => r || restPromise)
-                ]);
-                if (first) return first;
+                const restDoc = await fetchOrderViaRestSafe(trxId, 3800);
+                if (restDoc) return restDoc;
+                if (db && !isFirestoreQuotaCoolingDown()) {
+                    const sdkSnap = await withTimeoutPromise(getPublicDoc('orders', trxId).get(), 3500, 'Order timeout').catch(() => null);
+                    if (sdkSnap && sdkSnap.exists) return sdkSnap.data();
+                }
             } catch (_) {}
             if (appState.activeOrderData && appState.activeOrderData.trxId === trxId) {
                 return appState.activeOrderData;
@@ -8450,6 +8511,7 @@
         }
 
         async function queryDriversViaRest(fieldPath, stringValue, timeoutMs = 7500) {
+            if (isFirestoreQuotaCoolingDown()) throw createFirestoreQuotaError();
             const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
             const payload = JSON.stringify({
                 structuredQuery: {
@@ -8472,6 +8534,10 @@
                     const headers = { 'Content-Type': 'application/json' };
                     if (useToken && idToken) headers['Authorization'] = `Bearer ${idToken}`;
                     const resp = await fetch(url, { method: 'POST', headers, body: payload, signal: controller.signal });
+                    if (resp.status === 429) {
+                        markFirestoreQuotaExceeded(60000);
+                        throw createFirestoreQuotaError();
+                    }
                     if (!resp.ok) {
                         const err = new Error(`HTTP ${resp.status}`);
                         err.httpStatus = resp.status;
@@ -8495,6 +8561,10 @@
             try {
                 return await doFetch(Boolean(idToken));
             } catch (err) {
+                if (isFirestoreQuotaError(err)) {
+                    markFirestoreQuotaExceeded(60000);
+                    throw err;
+                }
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
                     return await doFetch(false);
                 }
@@ -8583,6 +8653,7 @@
         }
 
         async function runFirestoreQueryViaRest(collectionId, fieldPath, op, restValue, limit = 120, timeoutMs = 5000, selectFields = null) {
+            if (isFirestoreQuotaCoolingDown()) throw createFirestoreQuotaError();
             const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
             const structuredQuery = {
                 from: [{ collectionId }],
@@ -8610,6 +8681,10 @@
                     const headers = { 'Content-Type': 'application/json' };
                     if (useToken && idToken) headers['Authorization'] = `Bearer ${idToken}`;
                     const resp = await fetch(url, { method: 'POST', headers, body: payload, signal: controller.signal });
+                    if (resp.status === 429) {
+                        markFirestoreQuotaExceeded(60000);
+                        throw createFirestoreQuotaError();
+                    }
                     if (!resp.ok) {
                         const err = new Error(`HTTP ${resp.status}`);
                         err.httpStatus = resp.status;
@@ -8636,6 +8711,10 @@
             try {
                 return await doFetch(Boolean(idToken));
             } catch (err) {
+                if (isFirestoreQuotaError(err)) {
+                    markFirestoreQuotaExceeded(60000);
+                    throw err;
+                }
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
                     return await doFetch(false);
                 }
@@ -8644,36 +8723,49 @@
         }
 
         async function raceServerFirestoreQuery(restFn, sdkFn, timeoutMs = 5000) {
-            const restPromise = Promise.resolve().then(restFn);
-            let cacheFallback = null;
-            const sdkServerPromise = db
-                ? Promise.resolve().then(sdkFn).then((snap) => {
-                    const rows = [];
-                    if (snap && typeof snap.forEach === 'function') {
-                        snap.forEach((docSnap) => {
-                            const d = docSnap.data();
-                            if (d) {
-                                if (!d.id && docSnap.id) d.id = docSnap.id;
-                                rows.push(d);
-                            }
-                        });
-                    }
-                    if (snap && snap.metadata && snap.metadata.fromCache) {
-                        cacheFallback = rows;
-                        throw new Error('Cache only');
-                    }
-                    return rows;
-                })
-                : Promise.reject(new Error('No Firestore SDK'));
+            if (isFirestoreQuotaCoolingDown()) {
+                throw createFirestoreQuotaError();
+            }
             try {
-                return await withTimeoutPromise(
-                    firstFulfilledPromise([restPromise, sdkServerPromise]),
-                    timeoutMs,
-                    'Waktu tunggu server habis.'
-                );
-            } catch (err) {
-                if (cacheFallback !== null) return cacheFallback;
-                throw err;
+                return await withTimeoutPromise(Promise.resolve().then(restFn), timeoutMs, 'Waktu tunggu server habis.');
+            } catch (restErr) {
+                if (isFirestoreQuotaError(restErr) || isFirestoreQuotaCoolingDown()) {
+                    markFirestoreQuotaExceeded(60000);
+                    throw createFirestoreQuotaError();
+                }
+                if (!db || typeof sdkFn !== 'function') {
+                    throw restErr;
+                }
+                let cacheFallback = null;
+                try {
+                    return await withTimeoutPromise(
+                        Promise.resolve().then(sdkFn).then((snap) => {
+                            const rows = [];
+                            if (snap && typeof snap.forEach === 'function') {
+                                snap.forEach((docSnap) => {
+                                    const d = docSnap.data();
+                                    if (d) {
+                                        if (!d.id && docSnap.id) d.id = docSnap.id;
+                                        rows.push(d);
+                                    }
+                                });
+                            }
+                            if (snap && snap.metadata && snap.metadata.fromCache) {
+                                cacheFallback = rows;
+                                throw new Error('Cache only');
+                            }
+                            return rows;
+                        }),
+                        Math.min(4500, timeoutMs),
+                        'Waktu tunggu server habis.'
+                    );
+                } catch (sdkErr) {
+                    if (isFirestoreQuotaError(sdkErr)) {
+                        markFirestoreQuotaExceeded(60000);
+                    }
+                    if (cacheFallback !== null) return cacheFallback;
+                    throw sdkErr || restErr;
+                }
             }
         }
 
@@ -9038,27 +9130,31 @@
 
         async function queryDriverByFieldSafe(fieldPath, value) {
             if (!value) return null;
-            let sdkErr = null;
+            let restErr = null;
+            try {
+                const restDocs = await queryDriversViaRest(fieldPath, value, 5000);
+                return pickActiveDriverFromList(restDocs);
+            } catch (err) {
+                restErr = err;
+                if (isFirestoreQuotaError(err) || isFirestoreQuotaCoolingDown()) {
+                    throw createFirestoreQuotaError();
+                }
+            }
             if (db) {
                 try {
                     const snap = await withTimeoutPromise(
                         getPublicCol('drivers').where(fieldPath, '==', value).get(),
-                        6000,
+                        5000,
                         'Koneksi Firestore lambat.'
                     );
                     const docs = [];
                     snap.forEach((docSnap) => docs.push(docSnap.data()));
                     return pickActiveDriverFromList(docs);
-                } catch (err) {
-                    sdkErr = err;
+                } catch (sdkErr) {
+                    throw new Error(sdkErr?.message || restErr?.message || 'Gagal menghubungi server database.');
                 }
             }
-            try {
-                const restDocs = await queryDriversViaRest(fieldPath, value, 7500);
-                return pickActiveDriverFromList(restDocs);
-            } catch (restErr) {
-                throw new Error(restErr?.message || sdkErr?.message || 'Gagal menghubungi server database.');
-            }
+            throw new Error(restErr?.message || 'Gagal menghubungi server database.');
         }
 
         async function syncWebFirebaseAuthWithGoogle(gRes) {
@@ -14586,11 +14682,16 @@
                 renderFoodCatalogLists();
                 return;
             }
+            if (isFirestoreQuotaCoolingDown()) {
+                renderFoodConfigUiState();
+                renderFoodCatalogLists();
+                return;
+            }
             lastFoodCatalogRefreshMs = now;
             try {
                 const [cfgDoc, mRows, menuRows] = await Promise.all([
                     fetchFirestoreDocViaRestSafe('app_config', 'food_config', 4500)
-                        .then(d => d || getPublicDoc('app_config', 'food_config').get().then(s => (s && s.exists ? s.data() : null)).catch(() => null)),
+                        .then(d => d || (!isFirestoreQuotaCoolingDown() ? getPublicDoc('app_config', 'food_config').get().then(s => (s && s.exists ? s.data() : null)).catch(() => null) : null)),
                     raceServerFirestoreQuery(
                         () => runFirestoreQueryViaRest('merchants', 'isOnline', 'EQUAL', { booleanValue: true }, 60, 5000, FOOD_MERCHANT_CATALOG_FIELDS),
                         () => getPublicCol('merchants').where('isOnline', '==', true).get(),
@@ -15575,11 +15676,19 @@
 
         async function queryMerchantByFieldSafe(fieldPath, value) {
             if (!value) return null;
+            try {
+                const arr = await runFirestoreQueryViaRest('merchants', fieldPath, 'EQUAL', { stringValue: String(value) }, 5, 5000);
+                return (arr || []).find((d) => d && !d.deletedByAdmin && d.status !== 'deleted') || null;
+            } catch (restErr) {
+                if (isFirestoreQuotaError(restErr) || isFirestoreQuotaCoolingDown()) {
+                    throw createFirestoreQuotaError();
+                }
+            }
             if (db) {
                 try {
                     const snap = await withTimeoutPromise(
                         getPublicCol('merchants').where(fieldPath, '==', value).get(),
-                        6000,
+                        5000,
                         'Koneksi Firestore lambat.'
                     );
                     let picked = null;
@@ -15590,12 +15699,7 @@
                     if (picked) return picked;
                 } catch (_) {}
             }
-            try {
-                const arr = await runFirestoreQueryViaRest('merchants', fieldPath, 'EQUAL', { stringValue: String(value) }, 5, 7000);
-                return (arr || []).find((d) => d && !d.deletedByAdmin && d.status !== 'deleted') || null;
-            } catch (_) {
-                return null;
-            }
+            return null;
         }
 
         async function findMerchantByGoogleAccount(uid, email, gRes = null) {
