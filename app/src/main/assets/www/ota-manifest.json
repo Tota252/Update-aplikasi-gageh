@@ -1,11 +1,11 @@
 {
-  "version": "1.1.7",
+  "version": "1.1.9",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Status Merchant Permanen & Panggilan Orderan Aktif",
-  "message": "Memastikan status Online/Offline Mitra Merchant selalu tersimpan saat aplikasi ditutup dan dibuka ulang, serta perbaikan dering panggilan suara orderan yang diaktifkan kembali."
+  "title": "Mode Hemat Data & Koneksi Cepat Sinyal Lemah",
+  "message": "Mempercepat pengambilan data Firestore secara drastis meski pada koneksi internet sangat lemah dengan memangkas muatan data berat saat sinkronisasi awal."
 }

@@ -2917,8 +2917,10 @@
                 auth = firebase.auth();
                 db = firebase.firestore();
                 try {
-                    db.settings({ experimentalAutoDetectLongPolling: true });
-                } catch (_) {}
+                    db.settings({ experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false, merge: true });
+                } catch (_) {
+                    try { db.settings({ experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false }); } catch (__) {}
+                }
                 try {
                     if (typeof db.enablePersistence === 'function') {
                         db.enablePersistence({ synchronizeTabs: false }).catch(() => {});
@@ -4791,15 +4793,82 @@
         let lastFastSyncMs = 0;
         let inFlightFastSyncPromise = null;
 
+        const LIGHT_DRIVER_SYNC_FIELDS = [
+            'id', 'name', 'wa', 'plat', 'vehicle', 'server', 'balance', 'isOnline', 'isBusy', 'activeOrderId',
+            'lat', 'lng', 'locUpdatedAt', 'lastSeen', 'activationStatus', 'isActivated', 'isSuspended',
+            'status', 'deletedByAdmin', 'suspendReason', 'suspendedAt', 'hasFormalPhotoCached', 'fcmToken'
+        ];
+        const LIGHT_MERCHANT_SYNC_FIELDS = [
+            'id', 'merchantName', 'storeName', 'name', 'ownerName', 'wa', 'email', 'balance', 'isOnline',
+            'isOnlineUpdatedAt', 'server', 'lat', 'lng', 'kecamatan', 'currentLocation', 'activationStatus',
+            'isActivated', 'isSuspended', 'status', 'deletedByAdmin', 'suspendReason', 'suspendedAt',
+            'createdAt', 'lastSeen', 'bankName', 'bankAccountNumber', 'bankAccountHolder', 'fcmToken'
+        ];
+        const LIGHT_ORDER_SYNC_FIELDS = [
+            'trxId', 'status', 'serviceType', 'isFoodOrder', 'foodStatus', 'paxId', 'paxName', 'paxWa',
+            'driverId', 'driverName', 'driverPlat', 'merchantId', 'merchantName', 'pickup', 'destination',
+            'fare', 'shippingFee', 'foodSubtotal', 'totalBuyerPay', 'server', 'createdAt', 'acceptedAt',
+            'arrivedAt', 'completedAt', 'cancelledAt', 'cancelledBy', 'cancelReason', 'foodPaymentDeadlineAt',
+            'foodPaymentSubmittedAt', 'adminVerifiedAt', 'merchantPreparedAt', 'merchantHandedOverAt',
+            'foodArrivedAt', 'foodBuyerConfirmedAt', 'items', 'foodItems', 'targetDriverId', 'targetDriverName',
+            'offerSentAt', 'offerRound', 'currentDriverIndex', 'candidateDrivers', 'reactivatedByAdminAt',
+            'adminRestoredAt', 'paxLat', 'paxLng', 'destLat', 'destLng', 'driverLat', 'driverLng',
+            'merchantLat', 'merchantLng', 'continuousRandomLoop'
+        ];
+
+        async function fetchFirestoreDocViaRestSafe(colName, docId, timeoutMs = 4500, fieldPaths = null) {
+            if (!colName || !docId) return null;
+            const maskQs = (Array.isArray(fieldPaths) && fieldPaths.length)
+                ? fieldPaths.map((f) => `&mask.fieldPaths=${encodeURIComponent(f)}`).join('')
+                : '';
+            const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/${encodeURIComponent(colName)}/${encodeURIComponent(docId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}${maskQs}`;
+            const doFetch = async (token) => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+                    const resp = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+                    if (!resp.ok) {
+                        const err = new Error(`HTTP ${resp.status}`);
+                        err.httpStatus = resp.status;
+                        throw err;
+                    }
+                    const doc = await resp.json();
+                    const decoded = doc && doc.fields ? decodeFirestoreRestDoc(doc) : null;
+                    if (decoded && maskQs) decoded.__lightProjection = true;
+                    return decoded;
+                } finally {
+                    clearTimeout(timer);
+                }
+            };
+            const idToken = getFastCachedFirebaseIdToken();
+            try {
+                return await doFetch(idToken);
+            } catch (err) {
+                if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
+                    try { return await doFetch(null); } catch (_) {}
+                }
+                return null;
+            }
+        }
+
+        function _wrapSnapRows(rows) {
+            const list = Array.isArray(rows) ? rows : [];
+            return {
+                docs: list.map(item => ({ id: item.id || item.docId || '', data: () => item })),
+                forEach(fn) { this.docs.forEach(fn); }
+            };
+        }
+
         async function fastSyncStateFromFirebase(force = false) {
             if (!db || isLoggingOut || !appState.role || !appState.userData?.id) return;
             const now = Date.now();
             if (!force && inFlightFastSyncPromise) return inFlightFastSyncPromise;
-            if (!force && (now - lastFastSyncMs) < 45000) return;
+            if (!force && (now - lastFastSyncMs) < 4000) return;
             lastFastSyncMs = now;
             inFlightFastSyncPromise = (async () => {
                 try {
-                    await ensureFirebaseAuth();
+                    ensureFirebaseAuth().catch(() => {});
                     const userId = appState.userData.id;
                     const role = appState.role;
                     const col = role === 'driver' ? 'drivers' : (role === 'merchant' ? 'merchants' : 'passengers');
@@ -4809,33 +4878,59 @@
                         (role === 'passenger' && Boolean(unsubPassengerOrdersWatch || unsubOrders));
                     const needOrderFetch = force || !hasLiveOrderSub;
 
-                    const tasks = [
-                        getPublicDoc(col, userId).get().catch(() => null)
-                    ];
+                    const canUseLightDriver = role === 'driver' && (hasDriverFormalPhoto(appState.userData) || Boolean(getLocalDriverApprovalState(userId)?.hasPhoto));
+                    const canUseLightMerchant = role === 'merchant' && (Boolean(appState.userData?.storeFrontPhoto || appState.userData?.ownerPhoto) || Boolean(getLocalMerchantApprovalState(userId)?.approved));
+                    const profileFieldsMask = canUseLightDriver ? LIGHT_DRIVER_SYNC_FIELDS : (canUseLightMerchant ? LIGHT_MERCHANT_SYNC_FIELDS : null);
+
+                    const profSdkPromise = getPublicDoc(col, userId).get().catch(() => null);
+                    const profRestPromise = fetchFirestoreDocViaRestSafe(col, userId, 4800, profileFieldsMask).catch(() => null);
+
+                    let ownedOrdersPromise = Promise.resolve(null);
+                    let targetedOrdersPromise = Promise.resolve(null);
                     if (role === 'driver') {
                         const needDrvAssigned = (force && !appState.activeOrderId) || (!appState.activeOrderId && !appState.userData?.activeOrderId && window.__driverInitialActiveOrderChecked !== userId);
                         const needDrvTargeted = force || !unsubOrders;
-                        tasks.push(needDrvAssigned ? getPublicCol('orders').where('driverId', '==', userId).get().catch(() => null) : Promise.resolve(null));
-                        tasks.push(needDrvTargeted ? getPublicCol('orders').where('targetDriverId', '==', userId).get().catch(() => null) : Promise.resolve(null));
+                        if (needDrvAssigned) {
+                            ownedOrdersPromise = raceServerFirestoreQuery(
+                                () => runFirestoreQueryViaRest('orders', 'driverId', 'EQUAL', { stringValue: String(userId) }, 25, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => getPublicCol('orders').where('driverId', '==', userId).get(),
+                                5000
+                            ).then(_wrapSnapRows).catch(() => null);
+                        }
+                        if (needDrvTargeted) {
+                            targetedOrdersPromise = raceServerFirestoreQuery(
+                                () => runFirestoreQueryViaRest('orders', 'targetDriverId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => getPublicCol('orders').where('targetDriverId', '==', userId).get(),
+                                5000
+                            ).then(_wrapSnapRows).catch(() => null);
+                        }
                     } else if (needOrderFetch) {
                         if (role === 'merchant') {
-                            tasks.push(getPublicCol('orders').where('merchantId', '==', userId).get().catch(() => null));
-                            tasks.push(Promise.resolve(null));
+                            ownedOrdersPromise = raceServerFirestoreQuery(
+                                () => runFirestoreQueryViaRest('orders', 'merchantId', 'EQUAL', { stringValue: String(userId) }, 40, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => getPublicCol('orders').where('merchantId', '==', userId).get(),
+                                5200
+                            ).then(_wrapSnapRows).catch(() => null);
                         } else {
-                            tasks.push(getPublicCol('orders').where('paxId', '==', userId).get().catch(() => null));
-                            tasks.push(Promise.resolve(null));
+                            ownedOrdersPromise = raceServerFirestoreQuery(
+                                () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => getPublicCol('orders').where('paxId', '==', userId).get(),
+                                5000
+                            ).then(_wrapSnapRows).catch(() => null);
                         }
-                    } else {
-                        tasks.push(Promise.resolve(null));
-                        tasks.push(Promise.resolve(null));
                     }
 
-                    const [profSnap, ownedOrdersSnap, targetedOrdersSnap] = await Promise.all(tasks);
+                    const [profSnap, restProfileDirect, ownedOrdersSnap, targetedOrdersSnap] = await Promise.all([
+                        profSdkPromise,
+                        profRestPromise,
+                        ownedOrdersPromise,
+                        targetedOrdersPromise
+                    ]);
 
                     const profFromCache = Boolean(profSnap?.metadata?.fromCache);
-                    let restDriverDoc = null;
-                    if ((role === 'driver' || role === 'merchant') && (!profSnap || !profSnap.exists || profFromCache)) {
-                        restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 3500)
+                    let restDriverDoc = restProfileDirect;
+                    if (!restDriverDoc && (role === 'driver' || role === 'merchant') && (!profSnap || !profSnap.exists || profFromCache)) {
+                        restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 4500, profileFieldsMask)
                             .then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null)
                             .catch(() => null);
                     }
@@ -5118,10 +5213,10 @@
             }
         }
 
-        async function fetchOrderViaRestSafe(trxId, timeoutMs = 4000) {
+        async function fetchOrderViaRestSafe(trxId, timeoutMs = 4500) {
             if (!trxId) return null;
             const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/orders/${encodeURIComponent(trxId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-            const idToken = await getOptionalFirebaseIdToken();
+            const idToken = getFastCachedFirebaseIdToken();
             const doFetch = async (useToken) => {
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -6914,35 +7009,41 @@
                 dismissStartupLoaderImmediately();
             }
 
-            ensureFirebaseAuth().then(async () => {
-                startAdminBroadcastAndUpdateListeners();
-                if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
-                evaluateAdminUpdateState();
-                if (appState.role && appState.userData?.id) {
-                    await fastSyncStateFromFirebase(true);
-                }
-                setTimeout(() => {
-                    window.__initialBroadcastPromptDone = true;
-                    if (!window.__openedFromNotifClick) {
-                        refreshAndShowBroadcastsOnOpen(true);
-                    }
-                    if (typeof captureUrlFoodDeepLinkOnStartup === 'function') captureUrlFoodDeepLinkOnStartup();
-                    if (typeof tryDispatchPendingFoodMenuDeepLink === 'function') tryDispatchPendingFoodMenuDeepLink();
-                }, 380);
-            }).catch(() => {}).finally(() => {
+            ensureFirebaseAuth().catch(() => {});
+            startAdminBroadcastAndUpdateListeners();
+            if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
+            evaluateAdminUpdateState();
+
+            const fastBootSyncPromise = (appState.role && appState.userData?.id)
+                ? fastSyncStateFromFirebase(true).catch(() => {})
+                : Promise.resolve();
+
+            Promise.race([
+                fastBootSyncPromise,
+                new Promise((r) => setTimeout(r, 1200))
+            ]).finally(() => {
                 const loaderEl = document.getElementById('app-startup-loader');
                 if (loaderEl && !loaderEl.classList.contains('hidden')) {
                     loaderEl.style.opacity = '0';
-                    setTimeout(() => loaderEl.classList.add('hidden'), 220);
+                    setTimeout(() => loaderEl.classList.add('hidden'), 180);
                 }
             });
+
+            setTimeout(() => {
+                window.__initialBroadcastPromptDone = true;
+                if (!window.__openedFromNotifClick) {
+                    refreshAndShowBroadcastsOnOpen(true);
+                }
+                if (typeof captureUrlFoodDeepLinkOnStartup === 'function') captureUrlFoodDeepLinkOnStartup();
+                if (typeof tryDispatchPendingFoodMenuDeepLink === 'function') tryDispatchPendingFoodMenuDeepLink();
+            }, 250);
             setTimeout(() => {
                 const loaderEl = document.getElementById('app-startup-loader');
                 if (loaderEl && !loaderEl.classList.contains('hidden')) {
                     loaderEl.style.opacity = '0';
-                    setTimeout(() => loaderEl.classList.add('hidden'), 220);
+                    setTimeout(() => loaderEl.classList.add('hidden'), 180);
                 }
-            }, 5000);
+            }, 3500);
         }
 
         let unreadActiveChatCount = 0;
@@ -7197,13 +7298,20 @@
             inFlight: null
         };
 
-        function fetchActiveBusyOrdersSafe(timeoutMs = 5200) {
+        const LIGHT_SEARCH_DRIVER_FIELDS = [
+            'id', 'name', 'wa', 'plat', 'vehicle', 'server', 'balance', 'isOnline', 'isBusy',
+            'activeOrderId', 'lat', 'lng', 'locUpdatedAt', 'lastSeen', 'activationStatus',
+            'isActivated', 'isSuspended', 'status', 'deletedByAdmin', 'hasFormalPhotoCached'
+        ];
+        const LIGHT_BUSY_ORDER_FIELDS = ['driverId', 'status', 'trxId'];
+
+        function fetchActiveBusyOrdersSafe(timeoutMs = 5500) {
             return raceServerFirestoreQuery(
-                () => runFirestoreQueryViaRest('orders', 'status', 'IN', { arrayValue: { values: [{ stringValue: 'accepted' }, { stringValue: 'arrived' }] } }, 400, timeoutMs)
+                () => runFirestoreQueryViaRest('orders', 'status', 'IN', { arrayValue: { values: [{ stringValue: 'accepted' }, { stringValue: 'arrived' }] } }, 250, timeoutMs, LIGHT_BUSY_ORDER_FIELDS)
                     .catch(async () => {
                         const [acc, arr] = await Promise.all([
-                            runFirestoreQueryViaRest('orders', 'status', 'EQUAL', { stringValue: 'accepted' }, 300, timeoutMs).catch(() => []),
-                            runFirestoreQueryViaRest('orders', 'status', 'EQUAL', { stringValue: 'arrived' }, 300, timeoutMs).catch(() => [])
+                            runFirestoreQueryViaRest('orders', 'status', 'EQUAL', { stringValue: 'accepted' }, 200, timeoutMs, LIGHT_BUSY_ORDER_FIELDS).catch(() => []),
+                            runFirestoreQueryViaRest('orders', 'status', 'EQUAL', { stringValue: 'arrived' }, 200, timeoutMs, LIGHT_BUSY_ORDER_FIELDS).catch(() => [])
                         ]);
                         return [...acc, ...arr];
                     }),
@@ -7212,12 +7320,12 @@
             );
         }
 
-        function fetchOrderSearchContext(timeoutMs = 5200) {
+        function fetchOrderSearchContext(timeoutMs = 5500) {
             if (orderSearchPrefetchState.inFlight) return orderSearchPrefetchState.inFlight;
             const task = (async () => {
                 const [driversList, activeOrdersList] = await Promise.all([
                     raceServerFirestoreQuery(
-                        () => runFirestoreQueryViaRest('drivers', 'isOnline', 'EQUAL', { booleanValue: true }, 250, timeoutMs),
+                        () => runFirestoreQueryViaRest('drivers', 'isOnline', 'EQUAL', { booleanValue: true }, 200, timeoutMs, LIGHT_SEARCH_DRIVER_FIELDS),
                         () => getPublicCol('drivers').where('isOnline', '==', true).get(),
                         timeoutMs
                     ),
@@ -7348,9 +7456,9 @@
                     }
 
                     const existingPaxOrdersPromise = raceServerFirestoreQuery(
-                        () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(appState.userData.id) }, 20, 2200),
+                        () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(appState.userData.id) }, 15, 3000, ['trxId', 'status', 'foodStatus', 'foodBuyerConfirmedAt', 'createdAt', 'offerSentAt', 'reactivatedByAdminAt', 'isFoodOrder', 'serviceType']),
                         () => getPublicCol('orders').where('paxId', '==', appState.userData.id).get(),
-                        2300
+                        3200
                     ).catch(() => null);
 
                     const hasFreshPrefetch = Array.isArray(orderSearchPrefetchState.drivers) &&
@@ -8066,6 +8174,7 @@
         function hasDriverFormalPhoto(driver) {
             if (!driver) return false;
             if (isSafeImageSrc(driver.formalPhoto)) return true;
+            if (driver.__lightProjection && isDriverActivatedByAdmin(driver) && driver.formalPhoto !== '') return true;
             if (driver.formalPhoto === '[CACHED_PHOTO]' && driver.hasFormalPhotoCached) return true;
             if (driver.formalPhoto === '[CACHED_PHOTO]') {
                 const localAct = getLocalDriverApprovalState(driver.id);
@@ -8317,7 +8426,21 @@
             return out;
         }
 
+        function getFastCachedFirebaseIdToken() {
+            try {
+                const u = auth && auth.currentUser;
+                if (!u) return null;
+                const mgr = u.stsTokenManager;
+                if (mgr && mgr.accessToken && Number(mgr.expirationTime || 0) > Date.now() + 60000) {
+                    return mgr.accessToken;
+                }
+            } catch (_) {}
+            return null;
+        }
+
         async function getOptionalFirebaseIdToken() {
+            const cached = getFastCachedFirebaseIdToken();
+            if (cached) return cached;
             try {
                 if (auth && auth.currentUser && typeof auth.currentUser.getIdToken === 'function') {
                     return await withTimeoutPromise(auth.currentUser.getIdToken(), 1500, 'Token timeout');
@@ -8341,7 +8464,7 @@
                     limit: 5
                 }
             });
-            const idToken = await getOptionalFirebaseIdToken();
+            const idToken = getFastCachedFirebaseIdToken();
             const doFetch = async (useToken) => {
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -8459,22 +8582,27 @@
             });
         }
 
-        async function runFirestoreQueryViaRest(collectionId, fieldPath, op, restValue, limit = 120, timeoutMs = 4500) {
+        async function runFirestoreQueryViaRest(collectionId, fieldPath, op, restValue, limit = 120, timeoutMs = 5000, selectFields = null) {
             const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-            const payload = JSON.stringify({
-                structuredQuery: {
-                    from: [{ collectionId }],
-                    where: {
-                        fieldFilter: {
-                            field: { fieldPath },
-                            op,
-                            value: restValue
-                        }
-                    },
-                    limit
-                }
-            });
-            const idToken = await getOptionalFirebaseIdToken();
+            const structuredQuery = {
+                from: [{ collectionId }],
+                where: {
+                    fieldFilter: {
+                        field: { fieldPath },
+                        op,
+                        value: restValue
+                    }
+                },
+                limit
+            };
+            const hasProjection = Array.isArray(selectFields) && selectFields.length > 0;
+            if (hasProjection) {
+                structuredQuery.select = {
+                    fields: selectFields.map((f) => ({ fieldPath: f }))
+                };
+            }
+            const payload = JSON.stringify({ structuredQuery });
+            const idToken = getFastCachedFirebaseIdToken();
             const doFetch = async (useToken) => {
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -8493,7 +8621,10 @@
                         rows.forEach((row) => {
                             if (row && row.document) {
                                 const parsed = decodeFirestoreRestDoc(row.document);
-                                if (parsed) docs.push(parsed);
+                                if (parsed) {
+                                    if (hasProjection) parsed.__lightProjection = true;
+                                    docs.push(parsed);
+                                }
                             }
                         });
                     }
@@ -14440,56 +14571,69 @@
             renderFoodCatalogLists();
         };
 
+        const FOOD_MERCHANT_CATALOG_FIELDS = [
+            'id', 'merchantName', 'storeName', 'name', 'ownerName', 'wa', 'balance', 'isOnline',
+            'activationStatus', 'isActivated', 'isSuspended', 'status', 'deletedByAdmin',
+            'lat', 'lng', 'kecamatan', 'currentLocation', 'server'
+        ];
+
         window.refreshFoodCatalog = async () => {
             startPublicFoodListeners();
             if (!db) return;
             const now = Date.now();
-            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 120000) {
+            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 90000) {
                 renderFoodConfigUiState();
                 renderFoodCatalogLists();
                 return;
             }
             lastFoodCatalogRefreshMs = now;
             try {
-                await ensureFirebaseAuth();
-                const [cfgSnap, mSnap, menuSnap] = await Promise.all([
-                    getPublicDoc('app_config', 'food_config').get().catch(() => null),
-                    getPublicCol('merchants').where('isOnline', '==', true).get().catch(() => null),
-                    getPublicCol('food_menus').where('approvalStatus', '==', 'approved').get().catch(() => null)
+                const [cfgDoc, mRows, menuRows] = await Promise.all([
+                    fetchFirestoreDocViaRestSafe('app_config', 'food_config', 4500)
+                        .then(d => d || getPublicDoc('app_config', 'food_config').get().then(s => (s && s.exists ? s.data() : null)).catch(() => null)),
+                    raceServerFirestoreQuery(
+                        () => runFirestoreQueryViaRest('merchants', 'isOnline', 'EQUAL', { booleanValue: true }, 60, 5000, FOOD_MERCHANT_CATALOG_FIELDS),
+                        () => getPublicCol('merchants').where('isOnline', '==', true).get(),
+                        5200
+                    ).catch(() => null),
+                    raceServerFirestoreQuery(
+                        () => runFirestoreQueryViaRest('food_menus', 'approvalStatus', 'EQUAL', { stringValue: 'approved' }, 100, 5500),
+                        () => getPublicCol('food_menus').where('approvalStatus', '==', 'approved').get(),
+                        5800
+                    ).catch(() => null)
                 ]);
-                if (cfgSnap && cfgSnap.exists) {
-                    const d = cfgSnap.data() || {};
+                if (cfgDoc) {
                     foodServiceConfig = {
-                        isOnline: d.isOnline !== false,
-                        scheduleEnabled: Boolean(d.scheduleEnabled),
-                        openTime: String(d.openTime || '06:00'),
-                        closeTime: String(d.closeTime || '22:00'),
-                        qrisImageUrl: String(d.qrisImageUrl || '')
+                        isOnline: cfgDoc.isOnline !== false,
+                        scheduleEnabled: Boolean(cfgDoc.scheduleEnabled),
+                        openTime: String(cfgDoc.openTime || '06:00'),
+                        closeTime: String(cfgDoc.closeTime || '22:00'),
+                        qrisImageUrl: String(cfgDoc.qrisImageUrl || '')
                     };
                 }
-                if (mSnap) {
+                if (Array.isArray(mRows)) {
                     const nextMap = new Map();
-                    mSnap.forEach((docSnap) => {
-                        const m = docSnap.data();
+                    mRows.forEach((m) => {
                         if (!m) return;
-                        const id = String(m.id || docSnap.id || '').trim();
+                        const id = String(m.id || m.docId || '').trim();
                         const active = (m.activationStatus === 'approved' || m.isActivated === true) && !m.deletedByAdmin && m.status !== 'deleted' && !isAccountSuspendedData(m) && Boolean(m.isOnline) && Number(m.balance || 0) >= 1500;
                         if (id && active) nextMap.set(id, { ...m, id });
                     });
                     publicMerchantsMap = nextMap;
                 }
-                if (menuSnap) {
+                if (Array.isArray(menuRows)) {
                     const list = [];
-                    menuSnap.forEach((docSnap) => {
-                        const item = docSnap.data();
+                    menuRows.forEach((item) => {
                         if (item && item.approvalStatus === 'approved' && item.isAvailable !== false && Number(item.stock || 0) > 0 && !item.deletedByAdmin) {
-                            list.push({ ...item, id: String(item.id || docSnap.id || '').trim() });
+                            list.push({ ...item, id: String(item.id || item.docId || '').trim() });
                         }
                     });
+                    list.sort((a, b) => (Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0)));
                     publicFoodMenusList = list;
                     foodCatalogInitialized = true;
                 }
                 renderFoodConfigUiState();
+                renderFoodCatalogLists();
             } catch (_) {}
         };
 
