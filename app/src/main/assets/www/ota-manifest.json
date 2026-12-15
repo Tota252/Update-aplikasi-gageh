@@ -1,11 +1,11 @@
 {
-  "version": "1.2.1",
+  "version": "2.0.0",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Perbaikan Login Mitra Merchant & Cache Offline",
-  "message": "Memperbaiki login Google Mitra Merchant agar menampilkan pesan error jelas (tidak macet diam-diam), menjaga status login di cache lokal saat kuota server penuh (HTTP 429) atau sinyal lemah, serta mencegah akun lama dianggap belum terdaftar."
+  "title": "Gageh Surian v2.0 • RTDB Instan, Panggilan Suara & Notifikasi Maksimal",
+  "message": "Peningkatan pembacaan data instan via Firebase RTDB, notifikasi orderan/telepon suara masuk anti-geser saat aplikasi ditutup penuh, panggilan suara Penumpang-Driver-Merchant termasuk orderan aktif ulang admin, panel progress update sistem, serta penghentian layanan APK v1.x."
 }

@@ -40,7 +40,8 @@ class WebAppBridge(
     private val onWebAppReady: () -> Unit = {},
     private val onStartGoogleSignIn: () -> Unit = {},
     private val onSignOutGoogle: () -> Unit = {},
-    private val onPollGoogleSignInStatus: () -> String = { "{\"inProgress\":false,\"seq\":0}" }
+    private val onPollGoogleSignInStatus: () -> String = { "{\"inProgress\":false,\"seq\":0}" },
+    private val onOtaProgress: (OtaProgressEvent) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bridgeIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -88,6 +89,27 @@ class WebAppBridge(
     }
 
     @JavascriptInterface
+    fun startManualSystemUpdate() {
+        bridgeIoScope.launch {
+            OtaWebUpdateManager.checkAndApplyUpdateIfDue(
+                context = context.applicationContext,
+                force = true,
+                onProgress = { evt ->
+                    mainHandler.post { onOtaProgress(evt) }
+                }
+            )
+        }
+    }
+
+    @JavascriptInterface
+    fun syncRtdbBaseUrl(url: String) {
+        SessionPrefs.setRtdbBaseUrl(context, url)
+    }
+
+    @JavascriptInterface
+    fun getRtdbBaseUrl(): String = SessionPrefs.getRtdbBaseUrl(context)
+
+    @JavascriptInterface
     fun isNotificationSupported(): Boolean = true
 
     @JavascriptInterface
@@ -133,12 +155,17 @@ class WebAppBridge(
 
     @JavascriptInterface
     fun startRingtone(kind: String) {
-        GagehNotificationEngine.startRinging(context, kind, maxDurationMs = 35_000L)
+        GagehNotificationEngine.startRinging(context, kind, maxDurationMs = 0L)
     }
 
     @JavascriptInterface
     fun stopRingtone() {
         GagehNotificationEngine.stopRinging(context)
+    }
+
+    @JavascriptInterface
+    fun cancelCallNotifications(trxId: String) {
+        GagehNotificationEngine.cancelCallNotifications(context, trxId)
     }
 
     @JavascriptInterface

@@ -76,6 +76,8 @@ object SessionPrefs {
     private const val KEY_ID_TOKEN = "cached_id_token"
     private const val KEY_ID_TOKEN_EXPIRES = "cached_id_token_expires"
     private const val KEY_ONGOING_ORDER_NOTIF_TAGS = "ongoing_order_notif_tags"
+    private const val KEY_ONGOING_CALL_NOTIF_TAGS = "ongoing_call_notif_tags"
+    private const val KEY_RTDB_BASE_URL = "rtdb_base_url"
     private const val MAX_SEEN_KEYS = 400
 
     private const val KEY_DIAG_BG_WAKE_AT = "diag_bg_wake_at"
@@ -315,6 +317,48 @@ object SessionPrefs {
     @SuppressLint("ApplySharedPref")
     fun clearOngoingOrderTags(context: Context) {
         ledgerPrefs(context).edit().remove(KEY_ONGOING_ORDER_NOTIF_TAGS).commit()
+    }
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun addOngoingCallTag(context: Context, tag: String) {
+        if (tag.isBlank()) return
+        val p = ledgerPrefs(context)
+        val current = (p.getStringSet(KEY_ONGOING_CALL_NOTIF_TAGS, emptySet()) ?: emptySet()).toMutableSet()
+        current.add(tag.trim())
+        p.edit().putStringSet(KEY_ONGOING_CALL_NOTIF_TAGS, current).commit()
+    }
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun removeOngoingCallTag(context: Context, tag: String) {
+        if (tag.isBlank()) return
+        val p = ledgerPrefs(context)
+        val current = (p.getStringSet(KEY_ONGOING_CALL_NOTIF_TAGS, emptySet()) ?: emptySet()).toMutableSet()
+        if (current.remove(tag.trim())) {
+            p.edit().putStringSet(KEY_ONGOING_CALL_NOTIF_TAGS, current).commit()
+        }
+    }
+
+    @Synchronized
+    fun getOngoingCallTags(context: Context): Set<String> =
+        (ledgerPrefs(context).getStringSet(KEY_ONGOING_CALL_NOTIF_TAGS, emptySet()) ?: emptySet()).toSet()
+
+    @Synchronized
+    @SuppressLint("ApplySharedPref")
+    fun clearOngoingCallTags(context: Context) {
+        ledgerPrefs(context).edit().remove(KEY_ONGOING_CALL_NOTIF_TAGS).commit()
+    }
+
+    fun getRtdbBaseUrl(context: Context): String =
+        ledgerPrefs(context).getString(KEY_RTDB_BASE_URL, "")?.trim()?.trimEnd('/') ?: ""
+
+    @SuppressLint("ApplySharedPref")
+    fun setRtdbBaseUrl(context: Context, url: String) {
+        val clean = url.trim().trimEnd('/')
+        if (clean.startsWith("https://")) {
+            ledgerPrefs(context).edit().putString(KEY_RTDB_BASE_URL, clean).commit()
+        }
     }
 
     @Synchronized

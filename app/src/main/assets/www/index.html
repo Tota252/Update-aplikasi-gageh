@@ -1027,6 +1027,10 @@
                             <span>Chat WA Pembeli</span>
                         </button>
                     </div>
+                    <button type="button" id="btn-driver-food-call-merchant" onclick="initiateVoiceCall(this, null, 'merchant')" class="w-full py-2 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow">
+                        <i class="fas fa-phone-volume"></i>
+                        <span>Telepon Suara Gerai Merchant</span>
+                    </button>
                 </div>
             </div>
 
@@ -1254,11 +1258,43 @@
                     <h3 id="history-modal-title" class="text-lg font-extrabold text-slate-800 truncate">Pengaturan & Akun</h3>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" onclick="openOfficialUpdatePage()" title="Update Aplikasi ke Situs Resmi" class="h-8 px-2.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 text-[11px] font-extrabold transition shadow-sm">
+                    <button type="button" id="btn-settings-top-update" onclick="openOfficialUpdatePage()" title="Update Sistem & Situs Resmi" class="h-8 px-2.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 text-[11px] font-extrabold transition shadow-sm">
                         <i class="fas fa-cloud-arrow-down text-xs"></i>
                         <span>Update</span>
                     </button>
                     <button type="button" onclick="closeModal('modal-account-history')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+
+            <div id="sys-update-panel" class="hidden mb-4 p-4 rounded-2xl bg-slate-900 text-white border border-emerald-500/40 shadow-lg space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                            <i id="sys-update-spin-icon" class="fas fa-cloud-arrow-down text-sm"></i>
+                        </span>
+                        <div class="min-w-0">
+                            <p id="sys-update-stage-label" class="text-xs font-extrabold text-white truncate">Update Sistem Gageh Surian</p>
+                            <p id="sys-update-ver-label" class="text-[10px] font-mono text-emerald-300 truncate">Versi terpasang</p>
+                        </div>
+                    </div>
+                    <span id="sys-update-progress-pct" class="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-mono font-black text-[11px] shrink-0">0%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+                    <div id="sys-update-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full transition-all duration-300" style="width: 0%;"></div>
+                </div>
+                <p id="sys-update-detail-label" class="text-[11px] text-slate-300 leading-snug">Menunggu pemeriksaan pembaruan sistem...</p>
+                <div class="grid grid-cols-1 gap-2 pt-1">
+                    <button type="button" id="btn-sys-update-retry" onclick="startInModalSystemUpdate()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                        <i class="fas fa-rotate"></i>
+                        <span>Periksa &amp; Install Update Sistem</span>
+                    </button>
+                    <button type="button" onclick="openDirectOfficialUpdateUrl()" class="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                        <i class="fas fa-globe"></i>
+                        <span>Buka www.gagehsurian.my.id</span>
+                    </button>
+                    <button type="button" onclick="closeSystemUpdatePanel()" class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold transition">
+                        Tutup Panel Update
+                    </button>
                 </div>
             </div>
 
@@ -2225,9 +2261,10 @@
                     <p id="food-prog-driver-name" class="text-xs font-extrabold text-slate-900 truncate">Driver</p>
                     <p id="food-prog-driver-plat" class="text-[10px] font-mono text-slate-500">Plat</p>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                     <button type="button" onclick="closeFoodProgressModal(); openActiveOrderDetail(); openChatDrawer();" class="px-2.5 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-bold"><i class="fas fa-comments mr-1"></i>Chat</button>
-                    <button type="button" onclick="closeFoodProgressModal(); initiateVoiceCall(this);" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold"><i class="fas fa-phone mr-1"></i>Telp</button>
+                    <button type="button" onclick="closeFoodProgressModal(); initiateVoiceCall(this);" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold"><i class="fas fa-phone mr-1"></i>Driver</button>
+                    <button type="button" onclick="closeFoodProgressModal(); initiateVoiceCall(this, null, 'merchant');" class="px-2.5 py-1.5 rounded-xl bg-orange-600 text-white text-[11px] font-bold"><i class="fas fa-store mr-1"></i>Gerai</button>
                 </div>
             </div>
 
@@ -2586,6 +2623,16 @@
                     <div id="merch-drawer-dest-row" class="hidden pt-1.5 border-t border-slate-100">
                         <p class="text-[11px] font-semibold text-slate-500 mb-0.5">Titik Antar Pembeli</p>
                         <p id="merch-drawer-dest" class="text-xs font-bold text-slate-800 leading-snug">-</p>
+                    </div>
+                    <div class="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+                        <button type="button" id="btn-merch-call-pax" onclick="initiateActiveMerchantVoiceCall('pax', this)" class="py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fas fa-phone-volume"></i>
+                            <span>Telp Pembeli</span>
+                        </button>
+                        <button type="button" id="btn-merch-call-driver" onclick="initiateActiveMerchantVoiceCall('driver', this)" class="py-2 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fas fa-phone-volume"></i>
+                            <span>Telp Driver</span>
+                        </button>
                     </div>
                 </div>
 
@@ -2956,10 +3003,11 @@
             uiState: { activeDetailOpen: false, scrollY: 0 }
         };
 
-        let unsubDriverDoc = null, unsubPassengerDoc = null, unsubDriverTopups = null, unsubOrders = null, unsubPassengerOrdersWatch = null, unsubDriverAssignedOrders = null, unsubChats = null, unsubCalls = null, unsubGlobalActiveChat = null, unsubCallerCandidates = null, unsubCalleeCandidates = null, unsubBroadcasts = null, unsubAppConfigUpdate = null, unsubServerConfigsUpdate = null, unsubStatusNotifications = null, locationWatchId = null;
+        let unsubDriverDoc = null, unsubPassengerDoc = null, unsubDriverTopups = null, unsubOrders = null, unsubPassengerOrdersWatch = null, unsubDriverAssignedOrders = null, unsubChats = null, unsubCalls = null, unsubUserCalls = null, unsubGlobalActiveChat = null, unsubCallerCandidates = null, unsubCalleeCandidates = null, unsubBroadcasts = null, unsubAppConfigUpdate = null, unsubServerConfigsUpdate = null, unsubStatusNotifications = null, locationWatchId = null;
         let unsubMerchantDoc = null, unsubMerchantTopups = null, unsubMerchantMenus = null, unsubMerchantOrders = null, unsubFoodConfig = null, unsubPublicMerchants = null, unsubPublicFoodMenus = null;
         let hasInitialFirebaseDriverSync = false;
         let currentWatchedCallTrxId = null;
+        let activeCallDocId = null;
         let lastBridgeSyncSig = '';
         let lastTelemetrySyncMs = 0;
         let lastTelemetrySentState = { lat: null, lng: null, statusSig: '' };
@@ -3460,10 +3508,17 @@
             if (partnerRole === 'pax') {
                 const cachedToken = order.paxFcmToken ? String(order.paxFcmToken).trim() : '';
                 if (!forceFresh && cachedToken) return cachedToken;
-                if (!db || !order.paxId) return cachedToken;
+                if (!order.paxId) return cachedToken;
                 try {
-                    const snap = await getPublicDoc('passengers', order.paxId).get();
-                    const freshToken = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                    let freshToken = '';
+                    const rtdbProf = await rtdbFetchUserProfile('passengers', order.paxId).catch(() => null);
+                    if (rtdbProf && rtdbProf.fcmToken) {
+                        freshToken = String(rtdbProf.fcmToken).trim();
+                    }
+                    if (!freshToken && db && !isFirestoreQuotaCoolingDown()) {
+                        const snap = await getPublicDoc('passengers', order.paxId).get().catch(() => null);
+                        freshToken = snap && snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                    }
                     if (freshToken) {
                         order.paxFcmToken = freshToken;
                         if (appState.activeOrderData && appState.activeOrderData.trxId === order.trxId) {
@@ -3477,16 +3532,48 @@
                     return cachedToken;
                 } catch (_) { return cachedToken; }
             }
+            if (partnerRole === 'merchant') {
+                const merchId = String(order.merchantId || '').trim();
+                const cachedToken = order.merchantFcmToken ? String(order.merchantFcmToken).trim() : '';
+                if (!forceFresh && cachedToken) return cachedToken;
+                if (!merchId) return cachedToken;
+                try {
+                    let freshToken = '';
+                    const rtdbProf = await rtdbFetchUserProfile('merchants', merchId).catch(() => null);
+                    if (rtdbProf && rtdbProf.fcmToken) {
+                        freshToken = String(rtdbProf.fcmToken).trim();
+                    }
+                    if (!freshToken && db && !isFirestoreQuotaCoolingDown()) {
+                        const snap = await getPublicDoc('merchants', merchId).get().catch(() => null);
+                        freshToken = snap && snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                    }
+                    if (freshToken) {
+                        order.merchantFcmToken = freshToken;
+                        if (freshToken !== cachedToken && order.trxId) {
+                            writeOrderDocFast(order.trxId, { merchantFcmToken: freshToken }, true, 3000).catch(() => {});
+                        }
+                        return freshToken;
+                    }
+                    return cachedToken;
+                } catch (_) { return cachedToken; }
+            }
             const drvId = order.driverId || order.targetDriverId;
             const cachedToken = (order.driverFcmToken ? String(order.driverFcmToken).trim() : '') ||
                 ((order.candidateDriverTokens && drvId && order.candidateDriverTokens[drvId])
                     ? String(order.candidateDriverTokens[drvId]).trim()
                     : '');
             if (!forceFresh && cachedToken) return cachedToken;
-            if (!db || !drvId) return cachedToken;
+            if (!drvId) return cachedToken;
             try {
-                const snap = await getPublicDoc('drivers', drvId).get();
-                const freshToken = snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                let freshToken = '';
+                const rtdbProf = await rtdbFetchUserProfile('drivers', drvId).catch(() => null);
+                if (rtdbProf && rtdbProf.fcmToken) {
+                    freshToken = String(rtdbProf.fcmToken).trim();
+                }
+                if (!freshToken && db && !isFirestoreQuotaCoolingDown()) {
+                    const snap = await getPublicDoc('drivers', drvId).get().catch(() => null);
+                    freshToken = snap && snap.exists ? String((snap.data() || {}).fcmToken || '').trim() : '';
+                }
                 if (freshToken) {
                     order.driverFcmToken = freshToken;
                     if (appState.activeOrderData && appState.activeOrderData.trxId === order.trxId) {
@@ -3984,21 +4071,106 @@
         let broadcastTouchStartX = 0;
         let lastBroadcastFetchMs = 0;
 
+        function renderSystemUpdateProgressUI(evt = null) {
+            const pctEl = document.getElementById('sys-update-progress-pct');
+            const barEl = document.getElementById('sys-update-progress-bar');
+            const stageEl = document.getElementById('sys-update-stage-label');
+            const detailEl = document.getElementById('sys-update-detail-label');
+            const verEl = document.getElementById('sys-update-ver-label');
+            const spinEl = document.getElementById('sys-update-spin-icon');
+            const retryBtn = document.getElementById('btn-sys-update-retry');
+            const { code, name } = getAppVersionInfo();
+            let otaV = '2.0.0';
+            try {
+                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.getInstalledOtaVersion === 'function') {
+                    otaV = String(window.AndroidBridge.getInstalledOtaVersion() || otaV);
+                }
+            } catch (_) {}
+            if (verEl) verEl.innerText = `APK v${name} (Build ${code}) • OTA v${otaV}`;
+
+            if (!evt) return;
+            const pct = Math.max(0, Math.min(100, Number(evt.percent || 0)));
+            const stage = String(evt.stage || '');
+            const done = Boolean(evt.done);
+            if (pctEl) pctEl.innerText = `${pct}%`;
+            if (barEl) {
+                barEl.style.width = `${pct}%`;
+                barEl.className = evt.error
+                    ? 'h-full bg-rose-500 rounded-full transition-all duration-300'
+                    : 'h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full transition-all duration-300';
+            }
+            if (stageEl) {
+                const mapStage = {
+                    checking: 'Memeriksa Update Sistem...',
+                    downloading: `Mengunduh Paket Sistem (${pct}%)`,
+                    verifying: 'Memverifikasi Paket...',
+                    installing: 'Memasang Update Sistem...',
+                    installed: evt.newVersion ? `Update v${evt.newVersion} Terpasang!` : 'Update Sistem Selesai!',
+                    up_to_date: 'Sistem Sudah Versi Terbaru',
+                    native_required: 'Perlu Update APK di Website Resmi',
+                    error: 'Gagal Memeriksa Update Sistem'
+                };
+                stageEl.innerText = mapStage[stage] || 'Update Sistem Gageh Surian';
+            }
+            if (detailEl && evt.detail) detailEl.innerText = String(evt.detail);
+            if (spinEl) {
+                spinEl.className = (!done && (stage === 'checking' || stage === 'downloading' || stage === 'verifying' || stage === 'installing'))
+                    ? 'fas fa-circle-notch fa-spin text-sm'
+                    : (evt.error ? 'fas fa-triangle-exclamation text-sm text-rose-400' : 'fas fa-cloud-arrow-down text-sm');
+            }
+            if (retryBtn) {
+                retryBtn.disabled = !done && Boolean(stage);
+                retryBtn.classList.toggle('opacity-60', retryBtn.disabled);
+            }
+        }
+
+        window.__onOtaDownloadProgress = (payload) => {
+            try {
+                const evt = (typeof payload === 'string') ? JSON.parse(payload) : payload;
+                renderSystemUpdateProgressUI(evt);
+                if (evt && evt.done && evt.updated && !evt.error) {
+                    setTimeout(() => {
+                        try { window.location.reload(); } catch (_) {}
+                    }, 900);
+                }
+            } catch (_) {}
+        };
+
+        window.startInModalSystemUpdate = () => {
+            const panel = document.getElementById('sys-update-panel');
+            if (panel) panel.classList.remove('hidden');
+            renderSystemUpdateProgressUI({
+                percent: 8,
+                stage: 'checking',
+                detail: 'Menghubungkan ke server update Tota252/Update-aplikasi-gageh...',
+                done: false,
+                updated: false,
+                error: false
+            });
+            if (hasNativeAndroidBridge() && typeof window.AndroidBridge.startManualSystemUpdate === 'function') {
+                window.AndroidBridge.startManualSystemUpdate();
+            } else {
+                renderSystemUpdateProgressUI({
+                    percent: 100,
+                    stage: 'native_required',
+                    detail: 'Gunakan website resmi www.gagehsurian.my.id untuk mengunduh versi terbaru aplikasi.',
+                    done: true,
+                    updated: false,
+                    error: false
+                });
+            }
+        };
+
+        window.closeSystemUpdatePanel = () => {
+            document.getElementById('sys-update-panel')?.classList.add('hidden');
+        };
+
         window.openOfficialUpdatePage = () => {
-            const updateUrl = 'https://tota252.github.io/Gageh-surian/';
-            showDialog(
-                'Update Aplikasi Gageh Surian',
-                'Buka situs resmi Gageh Surian untuk mengunduh atau memperbarui ke versi terbaru aplikasi?',
-                'confirm',
-                () => {
-                    if (hasNativeAndroidBridge() && typeof window.AndroidBridge.openExternalUrl === 'function') {
-                        window.AndroidBridge.openExternalUrl(updateUrl);
-                    } else {
-                        window.open(updateUrl, '_blank', 'noopener');
-                    }
-                },
-                'Buka Situs Update'
-            );
+            const modalEl = document.getElementById('modal-account-history');
+            if (modalEl && modalEl.classList.contains('hidden')) {
+                openModal('modal-account-history');
+            }
+            window.startInModalSystemUpdate();
         };
 
         window.openDirectOfficialUpdateUrl = () => {
@@ -4263,6 +4435,17 @@
         function evaluateAdminUpdateState() {
             evaluateMaintenanceState();
             const candidates = [];
+            const { code: curNativeCode } = getAppVersionInfo();
+            if (hasNativeAndroidBridge() && curNativeCode > 0 && curNativeCode < 2) {
+                candidates.push({
+                    showIcon: true,
+                    blockApp: true,
+                    versionLabel: `Versi v${curNativeCode}.0 Kedaluwarsa • Wajib v2.0`,
+                    title: 'Update Aplikasi ke Versi 2.0',
+                    message: 'Aplikasi kamu sudah terlalu lawas segera update untuk dapat terus menggunakan layanan melalui link di bawah',
+                    url: OFFICIAL_ADMIN_UPDATE_URL
+                });
+            }
             Object.entries(globalConfigUpdateDocs).forEach(([docKey, docVal]) => {
                 if (docVal && typeof docVal === 'object' && hasNativeAndroidBridge() &&
                     typeof window.AndroidBridge.syncRemoteOtaConfig === 'function' &&
@@ -4624,7 +4807,9 @@
             if (!db) return;
             const now = Date.now();
             const liveCfgReady = Boolean(unsubBroadcasts && unsubAppConfigUpdate && unsubServerConfigsUpdate);
-            if ((now - lastBroadcastFetchMs) < (liveCfgReady ? 180000 : 10000)) return;
+            if (liveCfgReady && resetIndex) return;
+            if ((now - lastBroadcastFetchMs) < (liveCfgReady ? 300000 : 15000)) return;
+            if (isFirestoreQuotaCoolingDown()) return;
             lastBroadcastFetchMs = now;
             try {
                 await ensureFirebaseAuth();
@@ -4771,9 +4956,34 @@
 
             if (!unsubAppConfigUpdate) {
                 unsubAppConfigUpdate = getPublicCol('app_config').onSnapshot((snapshot) => {
+                    let foodCfgUpdated = false;
                     snapshot.forEach(d => {
-                        globalConfigUpdateDocs[`app_config:${d.id}`] = d.data();
+                        const data = d.data();
+                        globalConfigUpdateDocs[`app_config:${d.id}`] = data;
+                        if (d.id === 'rtdb_config' && data && typeof data.rtdbUrl === 'string' && data.rtdbUrl.startsWith('https://')) {
+                            const cleanRtdb = data.rtdbUrl.replace(/\/+$/, '');
+                            try {
+                                localStorage.setItem('gageh_rtdb_base_url_v1', cleanRtdb);
+                                cachedRtdbBaseUrl = cleanRtdb;
+                                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.syncRtdbBaseUrl === 'function') {
+                                    window.AndroidBridge.syncRtdbBaseUrl(cleanRtdb);
+                                }
+                            } catch (_) {}
+                        }
+                        if (d.id === 'food_config' && data) {
+                            foodServiceConfig = {
+                                isOnline: data.isOnline !== false,
+                                scheduleEnabled: Boolean(data.scheduleEnabled),
+                                openTime: String(data.openTime || '06:00'),
+                                closeTime: String(data.closeTime || '22:00'),
+                                qrisImageUrl: String(data.qrisImageUrl || '')
+                            };
+                            foodCfgUpdated = true;
+                        }
                     });
+                    if (foodCfgUpdated && typeof renderFoodConfigUiState === 'function') {
+                        renderFoodConfigUiState();
+                    }
                     evaluateAdminUpdateState();
                 }, () => {});
             }
@@ -4816,7 +5026,15 @@
             'merchantLat', 'merchantLng', 'continuousRandomLoop'
         ];
 
-        let firestoreQuotaCooldownUntilMs = 0;
+        const FS_QUOTA_COOLDOWN_KEY = 'gageh_fs_quota_cooldown_v1';
+        let firestoreQuotaCooldownUntilMs = (() => {
+            try {
+                const raw = Number(localStorage.getItem(FS_QUOTA_COOLDOWN_KEY) || 0);
+                return Number.isFinite(raw) && raw > Date.now() && (raw - Date.now()) <= 180000 ? raw : 0;
+            } catch (_) {
+                return 0;
+            }
+        })();
         let lastQuotaToastAtMs = 0;
 
         function isFirestoreQuotaCoolingDown() {
@@ -4839,17 +5057,444 @@
             return err;
         }
 
-        function markFirestoreQuotaExceeded(durationMs = 60000) {
-            const nextUntil = Date.now() + durationMs;
+        function markFirestoreQuotaExceeded(durationMs = 90000) {
+            const clamped = Math.min(180000, Math.max(30000, Number(durationMs) || 90000));
+            const nextUntil = Date.now() + clamped;
             if (nextUntil > firestoreQuotaCooldownUntilMs) {
                 firestoreQuotaCooldownUntilMs = nextUntil;
+                try { localStorage.setItem(FS_QUOTA_COOLDOWN_KEY, String(nextUntil)); } catch (_) {}
             }
             const now = Date.now();
             if ((now - lastQuotaToastAtMs) > 60000 && typeof window.showTopToast === 'function') {
                 lastQuotaToastAtMs = now;
                 try {
-                    window.showTopToast('Batas kuota server Firebase tercapai (429). Menampilkan cache lokal.', 'warning');
+                    window.showTopToast('Kuota baca Firestore penuh (429). Memakai jalur cadangan RTDB/cache.', 'warning');
                 } catch (_) {}
+            }
+        }
+
+        const RTDB_BASE_URL_STORAGE_KEY = 'gageh_rtdb_base_url_v1';
+        const RTDB_CANDIDATE_URLS = [
+            'https://gageh-surian-default-rtdb.asia-southeast1.firebasedatabase.app',
+            'https://gageh-surian-default-rtdb.firebaseio.com'
+        ];
+        let cachedRtdbBaseUrl = (() => {
+            try {
+                const s = String(localStorage.getItem(RTDB_BASE_URL_STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+                return s.startsWith('https://') ? s : '';
+            } catch (_) {
+                return '';
+            }
+        })();
+        let rtdbNotProvisionedUntilMs = 0;
+        let rtdbResolvePromise = null;
+
+        function toRtdbSafeKey(raw) {
+            const s = String(raw || '').trim().toLowerCase();
+            if (!s) return '';
+            return s.replace(/[^a-z0-9_-]/g, (ch) => `_${ch.charCodeAt(0).toString(16)}_`);
+        }
+
+        function getRtdbCandidateUrls() {
+            const list = [];
+            const cfgUrl = String(globalConfigUpdateDocs?.['app_config:rtdb_config']?.rtdbUrl || '').trim().replace(/\/+$/, '');
+            if (cfgUrl.startsWith('https://')) list.push(cfgUrl);
+            if (cachedRtdbBaseUrl && !list.includes(cachedRtdbBaseUrl)) list.push(cachedRtdbBaseUrl);
+            RTDB_CANDIDATE_URLS.forEach((u) => {
+                if (!list.includes(u)) list.push(u);
+            });
+            return list;
+        }
+
+        async function resolveActiveRtdbBaseUrl(timeoutMs = 2600) {
+            if (cachedRtdbBaseUrl) return cachedRtdbBaseUrl;
+            if (Date.now() < rtdbNotProvisionedUntilMs) return '';
+            if (rtdbResolvePromise) return rtdbResolvePromise;
+            rtdbResolvePromise = (async () => {
+                const idToken = getFastCachedFirebaseIdToken() || await getOptionalFirebaseIdToken().catch(() => '');
+                for (const base of getRtdbCandidateUrls()) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), timeoutMs);
+                    try {
+                        const qs = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
+                        const resp = await fetch(`${base}/gs_rtdb_ping.json${qs}`, { method: 'GET', signal: controller.signal });
+                        if (resp.ok || resp.status === 401 || resp.status === 403) {
+                            cachedRtdbBaseUrl = base;
+                            try { localStorage.setItem(RTDB_BASE_URL_STORAGE_KEY, base); } catch (_) {}
+                            try {
+                                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.syncRtdbBaseUrl === 'function') {
+                                    window.AndroidBridge.syncRtdbBaseUrl(base);
+                                }
+                            } catch (_) {}
+                            return base;
+                        }
+                    } catch (_) {
+                    } finally {
+                        clearTimeout(timer);
+                    }
+                }
+                rtdbNotProvisionedUntilMs = Date.now() + 60000;
+                return '';
+            })().finally(() => {
+                rtdbResolvePromise = null;
+            });
+            return rtdbResolvePromise;
+        }
+
+        async function rtdbRequest(path, method = 'GET', bodyObj = null, timeoutMs = 4500) {
+            const base = await resolveActiveRtdbBaseUrl(2600);
+            if (!base) return { ok: false, notProvisioned: true, data: null };
+            const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+            const idToken = getFastCachedFirebaseIdToken() || await getOptionalFirebaseIdToken().catch(() => '');
+            const execFetch = async (useAuth) => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                    const qs = (useAuth && idToken) ? `?auth=${encodeURIComponent(idToken)}` : '';
+                    const url = cleanPath ? `${base}/${cleanPath}.json${qs}` : `${base}/.json${qs}`;
+                    const init = {
+                        method,
+                        signal: controller.signal,
+                        headers: bodyObj !== null ? { 'Content-Type': 'application/json' } : {}
+                    };
+                    if (bodyObj !== null) init.body = JSON.stringify(bodyObj);
+                    const resp = await fetch(url, init);
+                    if (resp.status === 404) {
+                        cachedRtdbBaseUrl = '';
+                        try { localStorage.removeItem(RTDB_BASE_URL_STORAGE_KEY); } catch (_) {}
+                    }
+                    if (!resp.ok) {
+                        return { ok: false, status: resp.status, data: null };
+                    }
+                    const json = await resp.json().catch(() => null);
+                    return { ok: true, status: resp.status, data: json };
+                } catch (_) {
+                    return { ok: false, status: 0, data: null };
+                } finally {
+                    clearTimeout(timer);
+                }
+            };
+            let res = await execFetch(Boolean(idToken));
+            if (!res.ok && (res.status === 401 || res.status === 403) && idToken) {
+                res = await execFetch(false);
+            }
+            return res;
+        }
+
+        function buildLightRtdbAccountPayload(role, doc) {
+            if (!doc) return null;
+            const id = String(doc.id || doc.docId || '').trim();
+            if (!id) return null;
+            const cleanRole = String(role || doc.role || '').trim().toLowerCase();
+            if (cleanRole === 'merchant') {
+                return {
+                    id,
+                    role: 'merchant',
+                    merchantName: doc.merchantName || doc.storeName || doc.name || 'Merchant',
+                    storeName: doc.storeName || doc.merchantName || doc.name || 'Merchant',
+                    ownerName: doc.ownerName || '',
+                    name: doc.merchantName || doc.storeName || doc.name || 'Merchant',
+                    wa: doc.wa || '',
+                    email: String(doc.email || '').trim().toLowerCase(),
+                    googleUid: String(doc.googleUid || '').trim(),
+                    landmark: doc.landmark || '',
+                    bankName: doc.bankName || '',
+                    bankAccountNumber: doc.bankAccountNumber || '',
+                    bankAccountHolder: doc.bankAccountHolder || '',
+                    balance: Number(doc.balance || 0),
+                    isOnline: Boolean(doc.isOnline),
+                    isOnlineUpdatedAt: Number(doc.isOnlineUpdatedAt || 0),
+                    activationStatus: doc.activationStatus || (doc.isActivated ? 'approved' : 'pending'),
+                    isActivated: Boolean(doc.isActivated || doc.activationStatus === 'approved'),
+                    isSuspended: Boolean(doc.isSuspended || doc.suspended || doc.suspendedByAdmin),
+                    suspendedReason: doc.suspendedReason || doc.suspendReason || '',
+                    suspendedAt: doc.suspendedAt || null,
+                    deletedByAdmin: Boolean(doc.deletedByAdmin),
+                    status: doc.status || '',
+                    server: doc.server ? String(doc.server).trim() : DEFAULT_ACCOUNT_SERVER,
+                    lat: doc.lat ?? null,
+                    lng: doc.lng ?? null,
+                    hasStorePhotos: true,
+                    createdAt: Number(doc.createdAt || 0),
+                    updatedAt: Date.now()
+                };
+            }
+            if (cleanRole === 'driver') {
+                const hasPhoto = (typeof hasDriverFormalPhoto === 'function' && hasDriverFormalPhoto(doc)) || Boolean(doc.hasFormalPhotoCached);
+                return {
+                    id,
+                    role: 'driver',
+                    name: doc.name || 'Driver',
+                    wa: doc.wa || '',
+                    plat: doc.plat || '',
+                    vehicle: doc.vehicle || 'Bike',
+                    email: String(doc.email || '').trim().toLowerCase(),
+                    googleUid: String(doc.googleUid || '').trim(),
+                    balance: Number(doc.balance || 0),
+                    isOnline: Boolean(doc.isOnline),
+                    isBusy: Boolean(doc.isBusy),
+                    activeOrderId: doc.activeOrderId || null,
+                    activationStatus: doc.activationStatus || (doc.isActivated ? 'approved' : 'pending'),
+                    isActivated: Boolean(doc.isActivated || doc.activationStatus === 'approved'),
+                    isSuspended: Boolean(doc.isSuspended || doc.suspended || doc.suspendedByAdmin),
+                    suspendedReason: doc.suspendedReason || doc.suspendReason || '',
+                    suspendedAt: doc.suspendedAt || null,
+                    deletedByAdmin: Boolean(doc.deletedByAdmin),
+                    status: doc.status || '',
+                    server: doc.server ? String(doc.server).trim() : DEFAULT_ACCOUNT_SERVER,
+                    lat: doc.lat ?? null,
+                    lng: doc.lng ?? null,
+                    hasFormalPhotoCached: hasPhoto,
+                    __lightProjection: true,
+                    createdAt: Number(doc.createdAt || 0),
+                    updatedAt: Date.now()
+                };
+            }
+            return null;
+        }
+
+        async function rtdbMirrorAccountRecord(role, doc) {
+            try {
+                const cleanRole = String(role || doc?.role || '').trim().toLowerCase();
+                const col = cleanRole === 'merchant' ? 'merchants' : (cleanRole === 'driver' ? 'drivers' : '');
+                if (!col) return false;
+                const payload = buildLightRtdbAccountPayload(cleanRole, doc);
+                if (!payload || !payload.id) return false;
+                const updates = {};
+                updates[`rtdb_users/${col}/${payload.id}`] = payload;
+                const uidKey = toRtdbSafeKey(payload.googleUid);
+                const emailKey = toRtdbSafeKey(payload.email);
+                if (uidKey) updates[`rtdb_auth_index/${col}/uid/${uidKey}`] = payload.id;
+                if (emailKey) updates[`rtdb_auth_index/${col}/email/${emailKey}`] = payload.id;
+                const res = await rtdbRequest('', 'PATCH', updates, 4500);
+                return Boolean(res?.ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function rtdbPatchUserFields(colName, userId, fieldsObj) {
+            try {
+                const col = String(colName || '').trim();
+                const id = String(userId || '').trim();
+                if (!col || !id || !fieldsObj || typeof fieldsObj !== 'object') return false;
+                const res = await rtdbRequest(`rtdb_users/${col}/${id}`, 'PATCH', { ...fieldsObj, updatedAt: Date.now() }, 4000);
+                return Boolean(res?.ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function rtdbFetchUserProfile(colName, userId) {
+            try {
+                const col = String(colName || '').trim();
+                const id = String(userId || '').trim();
+                if (!col || !id) return null;
+                const res = await rtdbRequest(`rtdb_users/${col}/${id}`, 'GET', null, 4000);
+                if (!res?.ok || !res.data || typeof res.data !== 'object') return null;
+                const d = res.data;
+                if (!isAccountSuspendedData(d) && (d.deletedByAdmin || d.status === 'deleted')) return null;
+                return { ...d, id: d.id || id, __fromRtdbServer: true };
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function rtdbFindAccountByGoogle(colName, uid, email) {
+            try {
+                const col = String(colName || '').trim();
+                if (col !== 'merchants' && col !== 'drivers') return null;
+                const uidKey = toRtdbSafeKey(uid);
+                const emailKey = toRtdbSafeKey(email);
+                let matchedId = '';
+                if (uidKey) {
+                    const uRes = await rtdbRequest(`rtdb_auth_index/${col}/uid/${uidKey}`, 'GET', null, 3800);
+                    if (uRes?.ok && typeof uRes.data === 'string' && uRes.data.trim()) {
+                        matchedId = uRes.data.trim();
+                    }
+                }
+                if (!matchedId && emailKey) {
+                    const eRes = await rtdbRequest(`rtdb_auth_index/${col}/email/${emailKey}`, 'GET', null, 3800);
+                    if (eRes?.ok && typeof eRes.data === 'string' && eRes.data.trim()) {
+                        matchedId = eRes.data.trim();
+                    }
+                }
+                if (!matchedId) return null;
+                return await rtdbFetchUserProfile(col, matchedId);
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function rtdbFetchNode(path, timeoutMs = 3800) {
+            try {
+                const res = await rtdbRequest(path, 'GET', null, timeoutMs);
+                return (res && res.ok) ? res.data : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function rtdbMapToArray(rawMap, idKey = 'id') {
+            if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return [];
+            const out = [];
+            Object.entries(rawMap).forEach(([k, val]) => {
+                if (val && typeof val === 'object') {
+                    out.push({ ...val, [idKey]: val[idKey] || k });
+                }
+            });
+            return out;
+        }
+
+        async function rtdbFetchOrderById(trxId, timeoutMs = 3800) {
+            const cleanId = String(trxId || '').trim();
+            if (!cleanId) return null;
+            const d = await rtdbFetchNode(`rtdb_orders/${cleanId}`, timeoutMs);
+            return (d && typeof d === 'object') ? { ...d, trxId: d.trxId || cleanId, __fromRtdbServer: true } : null;
+        }
+
+        async function rtdbFetchOrdersByIndex(indexNode, ownerId, timeoutMs = 4200) {
+            const cleanOwner = String(ownerId || '').trim();
+            const cleanIndex = String(indexNode || '').trim();
+            if (!cleanIndex || !cleanOwner) return null;
+            const res = await rtdbRequest(`${cleanIndex}/${cleanOwner}`, 'GET', null, timeoutMs);
+            if (!res || !res.ok) return null;
+            if (!res.data || typeof res.data !== 'object') return [];
+            return rtdbMapToArray(res.data, 'trxId').map((o) => ({ ...o, __fromRtdbServer: true }));
+        }
+
+        function sanitizeObjForRtdb(obj) {
+            if (!obj || typeof obj !== 'object') return {};
+            const out = {};
+            Object.keys(obj).forEach((k) => {
+                const v = obj[k];
+                if (v !== undefined && typeof v !== 'function') out[k] = v;
+            });
+            return out;
+        }
+
+        const _knownOrderTargetCache = new Map();
+
+        async function rtdbMirrorOrder(orderPayload, explicitPrevTarget = null) {
+            try {
+                const clean = sanitizeObjForRtdb(orderPayload);
+                const trxId = String(clean.trxId || '').trim();
+                if (!trxId) return false;
+                const nowMs = Date.now();
+                const updates = {};
+                const baseNode = `rtdb_orders/${trxId}`;
+                const merchCached = Array.isArray(merchantActiveOrdersCache)
+                    ? merchantActiveOrdersCache.find((x) => x && x.trxId === trxId)
+                    : null;
+                const existingCached = _knownOrderTargetCache.get(trxId) ||
+                    ((appState.activeOrderData && appState.activeOrderData.trxId === trxId) ? appState.activeOrderData : null) ||
+                    ((appState.incomingOrderData && appState.incomingOrderData.trxId === trxId) ? appState.incomingOrderData : null) ||
+                    merchCached;
+                const mergedPreview = { ...(existingCached || {}), ...clean, trxId, updatedAt: nowMs };
+                const isFullSnapshot = Object.keys(clean).length >= 6 && Boolean(clean.paxId);
+                if (existingCached || isFullSnapshot) {
+                    const prevTarget = explicitPrevTarget || existingCached?.targetDriverId || '';
+                    if (prevTarget && prevTarget !== mergedPreview.targetDriverId) {
+                        updates[`rtdb_orders_by_target/${prevTarget}/${trxId}`] = null;
+                    }
+                    if (mergedPreview.status && mergedPreview.status !== 'searching' && mergedPreview.targetDriverId) {
+                        updates[`rtdb_orders_by_target/${mergedPreview.targetDriverId}/${trxId}`] = null;
+                    }
+                    if (mergedPreview.status === 'searching' && mergedPreview.targetDriverId) {
+                        updates[`rtdb_orders_by_target/${mergedPreview.targetDriverId}/${trxId}`] = mergedPreview;
+                    } else if (prevTarget && mergedPreview.status !== 'searching') {
+                        updates[`rtdb_orders_by_target/${prevTarget}/${trxId}`] = null;
+                    }
+                    if (mergedPreview.paxId) updates[`rtdb_orders_by_pax/${mergedPreview.paxId}/${trxId}`] = mergedPreview;
+                    if (mergedPreview.driverId) updates[`rtdb_orders_by_driver/${mergedPreview.driverId}/${trxId}`] = mergedPreview;
+                    if (mergedPreview.merchantId) {
+                        const merchCopy = { ...mergedPreview };
+                        delete merchCopy.shippingFee;
+                        delete merchCopy.appFee;
+                        delete merchCopy.totalBuyerPay;
+                        updates[`rtdb_orders_by_merchant/${mergedPreview.merchantId}/${trxId}`] = merchCopy;
+                    }
+                }
+                if (isFullSnapshot) {
+                    updates[baseNode] = { ...clean, trxId, updatedAt: nowMs };
+                } else {
+                    Object.keys(clean).forEach((k) => {
+                        updates[`${baseNode}/${k}`] = clean[k];
+                    });
+                    updates[`${baseNode}/trxId`] = trxId;
+                    updates[`${baseNode}/updatedAt`] = nowMs;
+                }
+                _knownOrderTargetCache.set(trxId, mergedPreview);
+                const res = await rtdbRequest('', 'PATCH', updates, 4500);
+                return Boolean(res?.ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function rtdbMirrorCall(callObj) {
+            try {
+                const clean = sanitizeObjForRtdb(callObj);
+                const callId = String(clean.trxId || clean.callId || '').trim();
+                if (!callId) return false;
+                const updates = {};
+                updates[`rtdb_calls/${callId}`] = { ...clean, trxId: callId, updatedAt: Date.now() };
+                if (clean.receiverId) {
+                    if (clean.status === 'ended' || clean.status === 'connected') {
+                        updates[`rtdb_calls_by_user/${clean.receiverId}/${callId}`] = null;
+                    } else {
+                        updates[`rtdb_calls_by_user/${clean.receiverId}/${callId}`] = {
+                            trxId: callId,
+                            orderTrxId: clean.orderTrxId || callId,
+                            callSessionId: clean.callSessionId || '',
+                            callerId: clean.callerId || '',
+                            callerName: clean.callerName || 'Partner',
+                            callerRole: clean.callerRole || '',
+                            receiverId: clean.receiverId || '',
+                            receiverRole: clean.receiverRole || '',
+                            status: clean.status || 'ringing',
+                            createdAt: Number(clean.createdAt || Date.now()),
+                            updatedAt: Date.now()
+                        };
+                    }
+                }
+                const res = await rtdbRequest('', 'PATCH', updates, 4200);
+                return Boolean(res?.ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function rtdbClearCallIndex(callId, receiverId = '', callerId = '') {
+            try {
+                const cleanId = String(callId || '').trim();
+                if (!cleanId) return false;
+                const updates = {};
+                updates[`rtdb_calls/${cleanId}/status`] = 'ended';
+                updates[`rtdb_calls/${cleanId}/updatedAt`] = Date.now();
+                if (receiverId) updates[`rtdb_calls_by_user/${receiverId}/${cleanId}`] = null;
+                if (callerId) updates[`rtdb_calls_by_user/${callerId}/${cleanId}`] = null;
+                const res = await rtdbRequest('', 'PATCH', updates, 3800);
+                return Boolean(res?.ok);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function rtdbMirrorGenericDoc(colName, docId, payloadObj) {
+            try {
+                const col = String(colName || '').trim();
+                const id = String(docId || '').trim();
+                if (!col || !id || !payloadObj || typeof payloadObj !== 'object') return false;
+                if (col === 'passengers') {
+                    return Boolean((await rtdbRequest(`rtdb_users/passengers/${id}`, 'PATCH', sanitizeObjForRtdb({ ...payloadObj, id, updatedAt: Date.now() }), 4000))?.ok);
+                }
+                if (['app_config', 'server_configs', 'broadcasts', 'status_notifications', 'topups', 'food_menus'].includes(col)) {
+                    return Boolean((await rtdbRequest(`rtdb_${col}/${id}`, 'PATCH', sanitizeObjForRtdb({ ...payloadObj, id, updatedAt: Date.now() }), 4200))?.ok);
+                }
+                return false;
+            } catch (_) {
+                return false;
             }
         }
 
@@ -4908,11 +5553,10 @@
         }
 
         async function fastSyncStateFromFirebase(force = false) {
-            if (!db || isLoggingOut || !appState.role || !appState.userData?.id) return;
-            if (isFirestoreQuotaCoolingDown()) return;
+            if (isLoggingOut || !appState.role || !appState.userData?.id) return;
             const now = Date.now();
             if (!force && inFlightFastSyncPromise) return inFlightFastSyncPromise;
-            if (!force && (now - lastFastSyncMs) < 5000) return;
+            if (!force && (now - lastFastSyncMs) < 12000) return;
             lastFastSyncMs = now;
             inFlightFastSyncPromise = (async () => {
                 try {
@@ -4924,43 +5568,84 @@
                     const hasLiveOrderSub = (role === 'driver' && Boolean(unsubOrders && driverAssignedReady)) ||
                         (role === 'merchant' && Boolean(unsubMerchantOrders)) ||
                         (role === 'passenger' && Boolean(unsubPassengerOrdersWatch || unsubOrders));
-                    const needOrderFetch = force || !hasLiveOrderSub;
 
                     const canUseLightDriver = role === 'driver' && (hasDriverFormalPhoto(appState.userData) || Boolean(getLocalDriverApprovalState(userId)?.hasPhoto));
                     const canUseLightMerchant = role === 'merchant' && (Boolean(appState.userData?.storeFrontPhoto || appState.userData?.ownerPhoto) || Boolean(getLocalMerchantApprovalState(userId)?.approved));
                     const profileFieldsMask = canUseLightDriver ? LIGHT_DRIVER_SYNC_FIELDS : (canUseLightMerchant ? LIGHT_MERCHANT_SYNC_FIELDS : null);
 
-                    const profRestPromise = fetchFirestoreDocViaRestSafe(col, userId, 4800, profileFieldsMask).catch(() => null);
+                    // 1. RTDB-FIRST: Baca profil, config, orderan, & panggilan dari RTDB terlebih dahulu (sangat cepat bahkan sinyal lemah)
+                    const [rtdbProf, rtdbOwnedOrders, rtdbTargetedOrders, rtdbUserCallsMap, rtdbAppCfgMap, rtdbSrvCfgMap] = await Promise.all([
+                        rtdbFetchUserProfile(col, userId).catch(() => null),
+                        rtdbFetchOrdersByIndex(
+                            role === 'driver' ? 'rtdb_orders_by_driver' : (role === 'merchant' ? 'rtdb_orders_by_merchant' : 'rtdb_orders_by_pax'),
+                            userId,
+                            3800
+                        ).catch(() => null),
+                        role === 'driver' ? rtdbFetchOrdersByIndex('rtdb_orders_by_target', userId, 3800).catch(() => null) : Promise.resolve(null),
+                        rtdbFetchNode(`rtdb_calls_by_user/${userId}`, 3200).catch(() => null),
+                        rtdbFetchNode('rtdb_app_config', 3200).catch(() => null),
+                        rtdbFetchNode('rtdb_server_configs', 3200).catch(() => null)
+                    ]);
 
-                    let ownedOrdersPromise = Promise.resolve(null);
-                    let targetedOrdersPromise = Promise.resolve(null);
-                    if (role === 'driver') {
-                        const needDrvAssigned = (force && !appState.activeOrderId) || (!appState.activeOrderId && !appState.userData?.activeOrderId && window.__driverInitialActiveOrderChecked !== userId);
-                        const needDrvTargeted = force || !unsubOrders;
-                        if (needDrvAssigned) {
+                    if (rtdbAppCfgMap && typeof rtdbAppCfgMap === 'object') {
+                        Object.entries(rtdbAppCfgMap).forEach(([k, v]) => {
+                            if (v && typeof v === 'object') globalConfigUpdateDocs[`app_config:${k}`] = v;
+                        });
+                    }
+                    if (rtdbSrvCfgMap && typeof rtdbSrvCfgMap === 'object') {
+                        Object.entries(rtdbSrvCfgMap).forEach(([k, v]) => {
+                            if (v && typeof v === 'object') globalConfigUpdateDocs[`server_configs:${k}`] = v;
+                        });
+                    }
+
+                    const profRestPromise = rtdbProf
+                        ? Promise.resolve(rtdbProf)
+                        : (!isFirestoreQuotaCoolingDown()
+                            ? fetchFirestoreDocViaRestSafe(col, userId, 4800, profileFieldsMask)
+                                .then((doc) => {
+                                    if (doc && (role === 'driver' || role === 'merchant')) {
+                                        rtdbMirrorAccountRecord(role, doc).catch(() => {});
+                                    } else if (doc && role === 'passenger') {
+                                        rtdbMirrorGenericDoc('passengers', userId, doc).catch(() => {});
+                                    }
+                                    return doc;
+                                })
+                                .catch(() => null)
+                            : Promise.resolve(null));
+
+                    let ownedOrdersPromise = Array.isArray(rtdbOwnedOrders) && rtdbOwnedOrders.length > 0
+                        ? Promise.resolve(_wrapSnapRows(rtdbOwnedOrders))
+                        : Promise.resolve(null);
+                    let targetedOrdersPromise = Array.isArray(rtdbTargetedOrders) && rtdbTargetedOrders.length > 0
+                        ? Promise.resolve(_wrapSnapRows(rtdbTargetedOrders))
+                        : Promise.resolve(null);
+
+                    const needFsOrdersFallback = !isFirestoreQuotaCoolingDown() && (!rtdbOwnedOrders || (force && !hasLiveOrderSub && (!rtdbOwnedOrders || rtdbOwnedOrders.length === 0)));
+                    if (needFsOrdersFallback) {
+                        if (role === 'driver') {
+                            if (!ownedOrdersPromise && force && !appState.activeOrderId && !appState.userData?.activeOrderId) {
+                                ownedOrdersPromise = raceServerFirestoreQuery(
+                                    () => runFirestoreQueryViaRest('orders', 'driverId', 'EQUAL', { stringValue: String(userId) }, 15, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                    () => getPublicCol('orders').where('driverId', '==', userId).get(),
+                                    5000
+                                ).then(_wrapSnapRows).catch(() => null);
+                            }
+                            if (!targetedOrdersPromise && force && !unsubOrders) {
+                                targetedOrdersPromise = raceServerFirestoreQuery(
+                                    () => runFirestoreQueryViaRest('orders', 'targetDriverId', 'EQUAL', { stringValue: String(userId) }, 10, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                    () => getPublicCol('orders').where('targetDriverId', '==', userId).get(),
+                                    5000
+                                ).then(_wrapSnapRows).catch(() => null);
+                            }
+                        } else if (role === 'merchant' && !ownedOrdersPromise) {
                             ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'driverId', 'EQUAL', { stringValue: String(userId) }, 20, 4800, LIGHT_ORDER_SYNC_FIELDS),
-                                () => getPublicCol('orders').where('driverId', '==', userId).get(),
-                                5000
-                            ).then(_wrapSnapRows).catch(() => null);
-                        }
-                        if (needDrvTargeted) {
-                            targetedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'targetDriverId', 'EQUAL', { stringValue: String(userId) }, 15, 4800, LIGHT_ORDER_SYNC_FIELDS),
-                                () => getPublicCol('orders').where('targetDriverId', '==', userId).get(),
-                                5000
-                            ).then(_wrapSnapRows).catch(() => null);
-                        }
-                    } else if (needOrderFetch) {
-                        if (role === 'merchant') {
-                            ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'merchantId', 'EQUAL', { stringValue: String(userId) }, 30, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'merchantId', 'EQUAL', { stringValue: String(userId) }, 25, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('merchantId', '==', userId).get(),
                                 5200
                             ).then(_wrapSnapRows).catch(() => null);
-                        } else {
+                        } else if (!ownedOrdersPromise) {
                             ownedOrdersPromise = raceServerFirestoreQuery(
-                                () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(userId) }, 15, 4800, LIGHT_ORDER_SYNC_FIELDS),
+                                () => runFirestoreQueryViaRest('orders', 'paxId', 'EQUAL', { stringValue: String(userId) }, 12, 4800, LIGHT_ORDER_SYNC_FIELDS),
                                 () => getPublicCol('orders').where('paxId', '==', userId).get(),
                                 5000
                             ).then(_wrapSnapRows).catch(() => null);
@@ -4975,13 +5660,13 @@
 
                     let restDriverDoc = restProfileDirect;
                     let profSnap = null;
-                    if (!restDriverDoc && !isFirestoreQuotaCoolingDown()) {
+                    if (!restDriverDoc && !isFirestoreQuotaCoolingDown() && db) {
                         profSnap = await withTimeoutPromise(
                             getPublicDoc(col, userId).get(),
                             3500,
                             'Profile timeout'
                         ).catch(() => null);
-                        if (!profSnap?.exists && (role === 'driver' || role === 'merchant') && !isFirestoreQuotaCoolingDown()) {
+                        if (!profSnap?.exists && (role === 'driver' || role === 'merchant')) {
                             restDriverDoc = await runFirestoreQueryViaRest(col, 'id', 'EQUAL', { stringValue: String(userId) }, 1, 4000, profileFieldsMask)
                                 .then(arr => (Array.isArray(arr) && arr[0]) ? arr[0] : null)
                                 .catch(() => null);
@@ -5117,10 +5802,9 @@
                         }
                         syncActiveTransactionLockUI();
                     } else if (appState.activeOrderId && role !== 'merchant') {
-                        const directSnap = await getPublicDoc('orders', appState.activeOrderId).get().catch(() => null);
-                        const directOrder = directSnap && directSnap.exists ? directSnap.data() : null;
+                        const directOrder = await fetchOrderSnapshotSafe(appState.activeOrderId).catch(() => null);
                         const finishedFoodLocal = role === 'passenger' && directOrder && isFoodOrderService(directOrder) && Boolean(directOrder.foodBuyerConfirmedAt);
-                        if ((directSnap && (!directOrder || !['searching', 'accepted', 'arrived'].includes(directOrder.status))) || finishedFoodLocal) {
+                        if ((directOrder && !['searching', 'accepted', 'arrived'].includes(directOrder.status)) || finishedFoodLocal) {
                             if (directOrder && role === 'passenger' && isFoodOrderService(directOrder) && directOrder.status === 'completed' && directOrder.foodBuyerConfirmedAt) {
                                 markPersistentSeenEvent(`food-finished-${directOrder.trxId || appState.activeOrderId}`);
                             }
@@ -5161,30 +5845,18 @@
                         }
                     }
 
-                    if (appState.activeOrderId && appState.activeOrderData?.status !== 'searching') {
-                        const callSnap = await getPublicDoc('calls', appState.activeOrderId).get().catch(() => null);
-                        if (callSnap && callSnap.exists) {
-                            const call = callSnap.data();
-                            const callModalHidden = document.getElementById('modal-voice-call')?.classList.contains('hidden');
-                            if (call && call.status === 'ringing' && call.receiverId === userId && (callModalHidden || !window.__openedFromNotifClick)) {
-                                currentCallRole = 'callee';
-                                if (call.callSessionId) activeCallSessionId = call.callSessionId;
-                                document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
-                                document.getElementById('call-partner-name').innerText = call.callerName || 'Partner';
-                                document.getElementById('call-timer').innerText = 'Berdering...';
-                                document.getElementById('call-audio-hint').innerText = 'Klik tombol hijau untuk angkat telepon';
-                                document.getElementById('btn-answer-call')?.classList.remove('hidden');
-                                openModal('modal-voice-call');
-                                startContinuousRing();
-                            } else if (call && call.status === 'ended') {
-                                stopContinuousRing();
-                                cleanupWebRTC();
-                                closeModal('modal-voice-call');
-                            }
-                        } else if (currentCallRole) {
-                            stopContinuousRing();
-                            cleanupWebRTC();
-                            closeModal('modal-voice-call');
+                    // Cek panggilan suara masuk via RTDB untuk SEMUA role (Penumpang, Driver, Merchant, orderan aktif ulang)
+                    if (rtdbUserCallsMap && typeof rtdbUserCallsMap === 'object' && typeof handleIncomingCallSnapshotData === 'function') {
+                        const ringEntry = rtdbMapToArray(rtdbUserCallsMap, 'trxId').find((c) => c && c.status === 'ringing' && c.receiverId === userId);
+                        if (ringEntry) {
+                            const fullCall = await rtdbFetchNode(`rtdb_calls/${ringEntry.trxId}`, 3000).catch(() => null);
+                            await handleIncomingCallSnapshotData(ringEntry.trxId, fullCall || ringEntry);
+                        }
+                    } else if (appState.activeOrderId && appState.activeOrderData?.status !== 'searching') {
+                        const callData = (await rtdbFetchNode(`rtdb_calls/${appState.activeOrderId}`, 3000).catch(() => null)) ||
+                            (db ? await getPublicDoc('calls', appState.activeOrderId).get().then(s => (s.exists ? s.data() : null)).catch(() => null) : null);
+                        if (callData && typeof handleIncomingCallSnapshotData === 'function') {
+                            await handleIncomingCallSnapshotData(appState.activeOrderId, callData);
                         }
                     }
 
@@ -5195,6 +5867,103 @@
                 }
             })();
             return inFlightFastSyncPromise;
+        }
+
+        let rtdbLiveSyncTimer = null;
+        let rtdbLiveSyncTick = 0;
+
+        function stopRtdbLiveSyncLoop() {
+            if (rtdbLiveSyncTimer) {
+                clearInterval(rtdbLiveSyncTimer);
+                rtdbLiveSyncTimer = null;
+            }
+        }
+
+        function startRtdbLiveSyncLoop() {
+            if (rtdbLiveSyncTimer) return;
+            rtdbLiveSyncTimer = setInterval(async () => {
+                if (isLoggingOut || !appState.role || !appState.userData?.id) return;
+                if (document.visibilityState !== 'visible') return;
+                if (!cachedRtdbBaseUrl) return;
+                rtdbLiveSyncTick++;
+                const userId = appState.userData.id;
+                const role = appState.role;
+                try {
+                    // 1. Panggilan masuk universal untuk Penumpang, Driver, & Merchant (setiap 3 detik)
+                    const userCalls = await rtdbFetchNode(`rtdb_calls_by_user/${userId}`, 2600).catch(() => null);
+                    if (userCalls && typeof userCalls === 'object' && typeof handleIncomingCallSnapshotData === 'function') {
+                        const ringing = rtdbMapToArray(userCalls, 'trxId').find((c) => c && c.status === 'ringing' && c.receiverId === userId);
+                        if (ringing && (!currentCallRole || activeCallDocId !== ringing.trxId)) {
+                            const fullCall = await rtdbFetchNode(`rtdb_calls/${ringing.trxId}`, 2600).catch(() => null);
+                            await handleIncomingCallSnapshotData(ringing.trxId, fullCall || ringing);
+                        }
+                    }
+
+                    // 2. Driver online: cek offer target & orderan aktif ulang via RTDB
+                    if (role === 'driver' && appState.userData.isOnline && !appState.activeOrderId && !isAccountCurrentlySuspended) {
+                        const targets = await rtdbFetchOrdersByIndex('rtdb_orders_by_target', userId, 2600).catch(() => null);
+                        if (Array.isArray(targets)) {
+                            const match = targets.find((o) => o && o.status === 'searching' && o.targetDriverId === userId && !isOfferDismissedLocally(o));
+                            const forceUpdOpen = !document.getElementById('modal-force-update')?.classList.contains('hidden');
+                            if (match && !forceUpdOpen) {
+                                const prevInc = appState.incomingOrderData;
+                                const isSame = prevInc && prevInc.trxId === match.trxId && Number(prevInc.offerSentAt || 0) === Number(match.offerSentAt || 0);
+                                if (!isSame) {
+                                    appState.incomingOrderData = match;
+                                    showIncomingOrderPopup(match, false, false);
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Penumpang / Order aktif: refresh ringan tiap 6 detik untuk menangkap perubahan status/reaktivasi admin
+                    if (rtdbLiveSyncTick % 2 === 0 && (role === 'passenger' || role === 'driver' || role === 'merchant')) {
+                        if (role === 'passenger' && !appState.activeOrderId) {
+                            const paxOrders = await rtdbFetchOrdersByIndex('rtdb_orders_by_pax', userId, 2800).catch(() => null);
+                            if (Array.isArray(paxOrders)) {
+                                const act = paxOrders.find((o) => o && ['searching', 'accepted', 'arrived'].includes(o.status) && !(isFoodOrderService(o) && o.foodBuyerConfirmedAt));
+                                if (act) await fastSyncStateFromFirebase(true);
+                            }
+                        } else if (role === 'merchant') {
+                            const mOrders = await rtdbFetchOrdersByIndex('rtdb_orders_by_merchant', userId, 2800).catch(() => null);
+                            if (Array.isArray(mOrders) && mOrders.length > 0 && typeof handleMerchantOrdersUpdate === 'function') {
+                                handleMerchantOrdersUpdate(mOrders);
+                            }
+                        } else if (appState.activeOrderId) {
+                            const liveO = await rtdbFetchOrderById(appState.activeOrderId, 2600).catch(() => null);
+                            if (liveO && liveO.status && appState.activeOrderData && liveO.status !== appState.activeOrderData.status) {
+                                await fastSyncStateFromFirebase(true);
+                            }
+                        }
+                    }
+
+                    // 4. Config / Blokir APK v1 / Maintenance tiap ~15 detik
+                    if (rtdbLiveSyncTick % 5 === 0) {
+                        const [cfgMap, srvMap] = await Promise.all([
+                            rtdbFetchNode('rtdb_app_config', 2600).catch(() => null),
+                            rtdbFetchNode('rtdb_server_configs', 2600).catch(() => null)
+                        ]);
+                        let touched = false;
+                        if (cfgMap && typeof cfgMap === 'object') {
+                            Object.entries(cfgMap).forEach(([k, v]) => {
+                                if (v && typeof v === 'object') {
+                                    globalConfigUpdateDocs[`app_config:${k}`] = v;
+                                    touched = true;
+                                }
+                            });
+                        }
+                        if (srvMap && typeof srvMap === 'object') {
+                            Object.entries(srvMap).forEach(([k, v]) => {
+                                if (v && typeof v === 'object') {
+                                    globalConfigUpdateDocs[`server_configs:${k}`] = v;
+                                    touched = true;
+                                }
+                            });
+                        }
+                        if (touched) evaluateAdminUpdateState();
+                    }
+                } catch (_) {}
+            }, 3000);
         }
 
         window.onAndroidAppReopened = async function() {
@@ -5312,6 +6081,8 @@
         async function fetchOrderSnapshotSafe(trxId) {
             if (!trxId) return null;
             try {
+                const rtdbDoc = await rtdbFetchOrderById(trxId, 3400);
+                if (rtdbDoc) return rtdbDoc;
                 const restDoc = await fetchOrderViaRestSafe(trxId, 3800);
                 if (restDoc) return restDoc;
                 if (db && !isFirestoreQuotaCoolingDown()) {
@@ -5508,12 +6279,16 @@
                 }
 
                 if (lower.startsWith('merch-order-') || lower.startsWith('fcm-merch-order-') || fcmType === 'merchant_order_incoming') {
+                    stopContinuousRing();
                     const orderId = trxId || (payload && payload.trxId) || safeTag.replace(/^(fcm-)?merch-order-/i, '').split('-')[0];
+                    clearNativeOrderNotificationSafe(orderId);
                     closeConflictingModalsForNotif(['modal-merchant-order-popup']);
                     dismissStartupLoaderImmediately();
                     const order = await fetchOrderSnapshotSafe(orderId);
                     if (order && typeof openMerchantOrderPopup === 'function' && order.foodStatus === 'admin_approved_preparing') {
                         openMerchantOrderPopup(order, true);
+                    } else if (order && typeof openMerchantTransactionDrawer === 'function') {
+                        openMerchantTransactionDrawer(order.trxId || orderId);
                     } else if (order) {
                         showDialog('Pesanan Food', `Pesanan ${order.trxId} (${String(order.foodStatus || order.status || '').toUpperCase()}).`, 'info');
                     }
@@ -5643,19 +6418,22 @@
                 }
 
                 if (lower.startsWith('call-') || lower.startsWith('fcm-call-')) {
-                    const rawCallTrx = safeTag.replace(/^(fcm-)?call-/i, '').split('_')[0];
-                    const orderId = trxId || (payload && payload.trxId) || (!/^\d{12,}$/.test(rawCallTrx) ? rawCallTrx : '') || appState.activeOrderId || '';
-                    const cachedOrder = (appState.activeOrderData && appState.activeOrderData.trxId === orderId) ? appState.activeOrderData : null;
-                    closeConflictingModalsForNotif(['modal-voice-call', 'modal-active-detail']);
+                    stopContinuousRing();
+                    const rawCallTrx = safeTag.replace(/^(fcm-)?call-/i, '');
+                    const callDocId = trxId || (payload && (payload.callId || payload.trxId)) || (!/^\d{12,}$/.test(rawCallTrx) ? rawCallTrx : '') || appState.activeOrderId || '';
+                    const baseOrderTrxId = (payload && payload.orderTrxId) || String(callDocId).split('_merch_')[0];
+                    const cachedOrder = (appState.activeOrderData && appState.activeOrderData.trxId === baseOrderTrxId) ? appState.activeOrderData : null;
+                    closeConflictingModalsForNotif(['modal-voice-call', 'modal-active-detail', 'modal-merchant-order-drawer']);
                     dismissStartupLoaderImmediately();
 
-                    if (cachedOrder && ['accepted', 'arrived'].includes(cachedOrder.status)) {
+                    if (cachedOrder && ['accepted', 'arrived'].includes(cachedOrder.status) && appState.role !== 'merchant') {
                         updateActiveDrawerUI(cachedOrder);
                         openActiveOrderDetail();
                     }
                     let shownCallPopup = false;
                     if (!payload || ((payload.status === 'ringing' || fcmType === 'call') && (!appState.userData || !payload.receiverId || payload.receiverId === appState.userData.id))) {
                         currentCallRole = 'callee';
+                        activeCallDocId = callDocId || baseOrderTrxId;
                         if (payload && payload.callSessionId) activeCallSessionId = payload.callSessionId;
                         document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
                         document.getElementById('call-partner-name').innerText = (payload && payload.callerName) || (cachedOrder ? (appState.role === 'driver' ? cachedOrder.paxName : cachedOrder.driverName) : '') || 'Partner';
@@ -5663,12 +6441,11 @@
                         document.getElementById('call-audio-hint').innerText = 'Klik tombol hijau untuk angkat telepon';
                         document.getElementById('btn-answer-call').classList.remove('hidden');
                         openModal('modal-voice-call');
-                        startContinuousRing();
                         shownCallPopup = true;
                     }
 
-                    const order = (await fetchOrderSnapshotSafe(orderId)) || cachedOrder;
-                    if (order && ['accepted', 'arrived'].includes(order.status)) {
+                    const order = (await fetchOrderSnapshotSafe(baseOrderTrxId)) || cachedOrder;
+                    if (order && ['accepted', 'arrived'].includes(order.status) && appState.role !== 'merchant') {
                         appState.activeOrderId = order.trxId;
                         appState.activeOrderData = order;
                         saveSessionState();
@@ -5677,27 +6454,36 @@
                         listenIncomingCalls(order.trxId);
                         openActiveOrderDetail();
                     }
-                    if (db && orderId) {
-                        await ensureFirebaseAuth();
-                        const callSnap = await getPublicDoc('calls', orderId).get().catch(() => null);
-                        const callData = callSnap && callSnap.exists ? callSnap.data() : null;
+                    if (callDocId) {
+                        const rtdbCall = await rtdbFetchNode(`rtdb_calls/${callDocId}`, 3200).catch(() => null);
+                        let callData = rtdbCall;
+                        if (!callData && db && !isFirestoreQuotaCoolingDown()) {
+                            await ensureFirebaseAuth();
+                            const callSnap = await getPublicDoc('calls', callDocId).get().catch(() => null);
+                            callData = callSnap && callSnap.exists ? callSnap.data() : null;
+                        }
                         if (callData && callData.status === 'ringing' && (!appState.userData || callData.receiverId === appState.userData.id)) {
                             currentCallRole = 'callee';
+                            activeCallDocId = callDocId;
                             if (callData.callSessionId) activeCallSessionId = callData.callSessionId;
+                            listenIncomingCalls(callDocId);
                             document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
                             document.getElementById('call-partner-name').innerText = callData.callerName || 'Partner';
                             document.getElementById('call-timer').innerText = 'Berdering...';
                             document.getElementById('call-audio-hint').innerText = 'Klik tombol hijau untuk angkat telepon';
                             document.getElementById('btn-answer-call').classList.remove('hidden');
                             openModal('modal-voice-call');
-                            startContinuousRing();
                             return;
-                        } else if (callData) {
+                        } else if (callData && callData.status === 'ended') {
                             stopContinuousRing();
                             closeModal('modal-voice-call');
+                            if (hasNativeAndroidBridge() && typeof window.AndroidBridge.cancelCallNotifications === 'function') {
+                                window.AndroidBridge.cancelCallNotifications(callDocId);
+                            }
                             showDialog(title || 'Info Panggilan', 'Panggilan suara ini sudah berakhir atau ditutup.', 'info');
                             return;
                         } else if (shownCallPopup) {
+                            listenIncomingCalls(callDocId);
                             return;
                         }
                     } else if (shownCallPopup) {
@@ -6613,14 +7399,19 @@
                 };
                 if (appState.role === 'driver') {
                     await getPublicDoc('drivers', appState.userData.id).set(accountUpdate, { merge: true });
+                    rtdbPatchUserFields('drivers', appState.userData.id, accountUpdate).catch(() => {});
                 } else if (appState.role === 'passenger') {
-                    await getPublicDoc('passengers', appState.userData.id).set({ id: appState.userData.id, name: appState.userData.name, ...accountUpdate }, { merge: true });
+                    const paxTelemetry = { id: appState.userData.id, name: appState.userData.name, ...accountUpdate };
+                    await getPublicDoc('passengers', appState.userData.id).set(paxTelemetry, { merge: true });
+                    rtdbPatchUserFields('passengers', appState.userData.id, paxTelemetry).catch(() => {});
                 } else if (appState.role === 'merchant') {
-                    await getPublicDoc('merchants', appState.userData.id).set({
+                    const merchTelemetry = {
                         server: serverCode,
                         lastSeen: nowMs,
                         ...(nativeFcmToken ? { fcmToken: nativeFcmToken } : {})
-                    }, { merge: true });
+                    };
+                    await getPublicDoc('merchants', appState.userData.id).set(merchTelemetry, { merge: true });
+                    rtdbPatchUserFields('merchants', appState.userData.id, merchTelemetry).catch(() => {});
                 }
                 await getPublicDoc('account_locations', `${appState.role}_${appState.userData.id}`).set(telemetryPayload, { merge: true });
                 if (forceSync) {
@@ -7045,6 +7836,9 @@
 
             if (hasNativeAndroidBridge() && typeof window.AndroidBridge.notifyWebAppReady === 'function') {
                 window.AndroidBridge.notifyWebAppReady();
+                if (cachedRtdbBaseUrl && typeof window.AndroidBridge.syncRtdbBaseUrl === 'function') {
+                    window.AndroidBridge.syncRtdbBaseUrl(cachedRtdbBaseUrl);
+                }
             }
 
             registerAndroidServiceWorker();
@@ -7075,8 +7869,33 @@
             if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
             evaluateAdminUpdateState();
 
+            // Hydrate cepat config + RTDB URL dari RTDB di startup (mengatasi kuota Firestore / koneksi lemah)
+            Promise.all([
+                rtdbFetchNode('rtdb_app_config', 2800).catch(() => null),
+                rtdbFetchNode('rtdb_server_configs', 2800).catch(() => null)
+            ]).then(([cfgMap, srvMap]) => {
+                let touched = false;
+                if (cfgMap && typeof cfgMap === 'object') {
+                    Object.entries(cfgMap).forEach(([k, v]) => {
+                        if (v && typeof v === 'object') {
+                            globalConfigUpdateDocs[`app_config:${k}`] = v;
+                            touched = true;
+                        }
+                    });
+                }
+                if (srvMap && typeof srvMap === 'object') {
+                    Object.entries(srvMap).forEach(([k, v]) => {
+                        if (v && typeof v === 'object') {
+                            globalConfigUpdateDocs[`server_configs:${k}`] = v;
+                            touched = true;
+                        }
+                    });
+                }
+                if (touched) evaluateAdminUpdateState();
+            }).catch(() => {});
+
             const fastBootSyncPromise = (appState.role && appState.userData?.id)
-                ? fastSyncStateFromFirebase(true).catch(() => {})
+                ? fastSyncStateFromFirebase(false).catch(() => {})
                 : Promise.resolve();
 
             Promise.race([
@@ -7276,6 +8095,8 @@
             schedulePostStartFcmSync();
             if (typeof startPublicFoodConfigListener === 'function') startPublicFoodConfigListener();
             if (typeof renderFoodConfigUiState === 'function') renderFoodConfigUiState();
+            if (typeof startUserIncomingCallWatcher === 'function') startUserIncomingCallWatcher();
+            if (typeof startRtdbLiveSyncLoop === 'function') startRtdbLiveSyncLoop();
             const recentlySaved = fromCacheRestore && appState.lastSavedAt && (Date.now() - appState.lastSavedAt) < 90000;
             if (!recentlySaved) syncAccountTelemetryToAdmin(true);
             if (appState.activeOrderId && appState.activeOrderData) {
@@ -7384,14 +8205,29 @@
         function fetchOrderSearchContext(timeoutMs = 5500) {
             if (orderSearchPrefetchState.inFlight) return orderSearchPrefetchState.inFlight;
             const task = (async () => {
-                const [driversList, activeOrdersList] = await Promise.all([
-                    raceServerFirestoreQuery(
-                        () => runFirestoreQueryViaRest('drivers', 'isOnline', 'EQUAL', { booleanValue: true }, 200, timeoutMs, LIGHT_SEARCH_DRIVER_FIELDS),
-                        () => getPublicCol('drivers').where('isOnline', '==', true).get(),
-                        timeoutMs
-                    ),
-                    fetchActiveBusyOrdersSafe(timeoutMs).catch(() => orderSearchPrefetchState.activeOrders || [])
+                // RTDB-FIRST: Baca daftar driver & orderan aktif langsung dari RTDB
+                const [rtdbDriversMap, rtdbOrdersMap] = await Promise.all([
+                    rtdbFetchNode('rtdb_users/drivers', Math.min(timeoutMs, 3800)).catch(() => null),
+                    rtdbFetchNode('rtdb_orders', Math.min(timeoutMs, 3800)).catch(() => null)
                 ]);
+                let driversList = rtdbDriversMap ? rtdbMapToArray(rtdbDriversMap, 'id').filter((d) => Boolean(d && d.isOnline)) : null;
+                let activeOrdersList = rtdbOrdersMap ? rtdbMapToArray(rtdbOrdersMap, 'trxId').filter((o) => o && ['accepted', 'arrived'].includes(o.status)) : null;
+
+                if (!driversList || !driversList.length) {
+                    const [fsDrv, fsAct] = await Promise.all([
+                        raceServerFirestoreQuery(
+                            () => runFirestoreQueryViaRest('drivers', 'isOnline', 'EQUAL', { booleanValue: true }, 200, timeoutMs, LIGHT_SEARCH_DRIVER_FIELDS),
+                            () => getPublicCol('drivers').where('isOnline', '==', true).get(),
+                            timeoutMs
+                        ).catch(() => []),
+                        (!activeOrdersList || !activeOrdersList.length)
+                            ? fetchActiveBusyOrdersSafe(timeoutMs).catch(() => orderSearchPrefetchState.activeOrders || [])
+                            : Promise.resolve(activeOrdersList)
+                    ]);
+                    driversList = Array.isArray(fsDrv) ? fsDrv : [];
+                    activeOrdersList = Array.isArray(fsAct) ? fsAct : [];
+                }
+
                 const result = {
                     fetchedAt: Date.now(),
                     drivers: Array.isArray(driversList) ? driversList : [],
@@ -8579,6 +9415,7 @@
                     const ref = getPublicDoc('drivers', driverId);
                     const op = isMerge ? ref.set(payloadObj, { merge: true }) : ref.set(payloadObj);
                     await withTimeoutPromise(op, timeoutMs, 'Firestore write timeout');
+                    rtdbPatchUserFields('drivers', driverId, payloadObj).catch(() => {});
                     return;
                 }
             } catch (_) {}
@@ -8615,9 +9452,11 @@
             };
             try {
                 await doPatch(Boolean(idToken));
+                rtdbPatchUserFields('drivers', driverId, payloadObj).catch(() => {});
             } catch (err) {
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
                     await doPatch(false);
+                    rtdbPatchUserFields('drivers', driverId, payloadObj).catch(() => {});
                     return;
                 }
                 throw err;
@@ -8832,11 +9671,13 @@
                 : Promise.reject(new Error('No Firestore SDK'));
             sdkPromise.catch(() => {});
 
-            return await withTimeoutPromise(
+            const ok = await withTimeoutPromise(
                 firstFulfilledPromise([restWithRetry(), sdkPromise]),
                 timeoutMs + 1200,
                 'Koneksi ke server terlalu lambat. Silakan coba klik lagi.'
             );
+            rtdbMirrorOrder({ ...orderPayload, trxId }).catch(() => {});
+            return ok;
         }
 
         let activeGoogleSignInPollTimer = null;
@@ -9196,12 +10037,36 @@
             const cleanUid = String(uid || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
 
+            if (isFirestoreQuotaCoolingDown()) {
+                const rtdbDrv = await rtdbFindAccountByGoogle('drivers', cleanUid, cleanEmail);
+                if (rtdbDrv) return rtdbDrv;
+            }
+
             let foundDriver = null;
+            let firstErr = null;
             if (cleanUid) {
-                foundDriver = await queryDriverByFieldSafe('googleUid', cleanUid);
+                try {
+                    foundDriver = await queryDriverByFieldSafe('googleUid', cleanUid);
+                } catch (err) {
+                    firstErr = err;
+                }
             }
             if (!foundDriver && cleanEmail) {
-                foundDriver = await queryDriverByFieldSafe('email', cleanEmail);
+                try {
+                    foundDriver = await queryDriverByFieldSafe('email', cleanEmail);
+                } catch (err) {
+                    if (!firstErr) firstErr = err;
+                }
+            }
+            if (!foundDriver) {
+                const rtdbDrv = await rtdbFindAccountByGoogle('drivers', cleanUid, cleanEmail);
+                if (rtdbDrv) return rtdbDrv;
+            }
+            if (!foundDriver && firstErr) {
+                throw firstErr;
+            }
+            if (foundDriver && !foundDriver.__fromOfflineCache) {
+                rtdbMirrorAccountRecord('driver', foundDriver).catch(() => {});
             }
             return foundDriver;
         }
@@ -9215,18 +10080,21 @@
 
         async function completeDriverLoginSession(driverDoc, googleUser = null) {
             isLoggingOut = false;
-            const drvServer = driverDoc.server ? String(driverDoc.server).trim() : DEFAULT_ACCOUNT_SERVER;
+            const isFromRtdb = Boolean(driverDoc?.__fromRtdbServer);
+            const cleanDrv = { ...(driverDoc || {}) };
+            delete cleanDrv.__fromRtdbServer;
+            const drvServer = cleanDrv.server ? String(cleanDrv.server).trim() : DEFAULT_ACCOUNT_SERVER;
             const mergedDriver = {
-                ...driverDoc,
+                ...cleanDrv,
                 server: drvServer,
-                ...(googleUser?.uid && !driverDoc.googleUid ? { googleUid: googleUser.uid } : {}),
-                ...(googleUser?.email && !driverDoc.email ? { email: googleUser.email } : {}),
-                ...(googleUser?.photoUrl && !driverDoc.photoUrl ? { photoUrl: googleUser.photoUrl } : {})
+                ...(googleUser?.uid && !cleanDrv.googleUid ? { googleUid: googleUser.uid } : {}),
+                ...(googleUser?.email && !cleanDrv.email ? { email: googleUser.email } : {}),
+                ...(googleUser?.photoUrl && !cleanDrv.photoUrl ? { photoUrl: googleUser.photoUrl } : {})
             };
 
-            if (googleUser && driverDoc.id && (!driverDoc.googleUid || !driverDoc.email)) {
+            if (googleUser && cleanDrv.id && (!cleanDrv.googleUid || !cleanDrv.email)) {
                 try {
-                    await writeDriverDocSafe(driverDoc.id, {
+                    await writeDriverDocSafe(cleanDrv.id, {
                         googleUid: mergedDriver.googleUid,
                         email: mergedDriver.email,
                         ...(mergedDriver.photoUrl ? { photoUrl: mergedDriver.photoUrl } : {}),
@@ -9247,13 +10115,16 @@
                 hasDriverFormalPhoto(mergedDriver)
             );
             setPersistentDriverBalance(mergedDriver.id, Number(mergedDriver.balance) || 0);
+            rtdbMirrorAccountRecord('driver', mergedDriver).catch(() => {});
             appState.role = 'driver';
             appState.userData = mergedDriver;
             appState.location.server = drvServer;
             setPendingDriverGoogleAuth(null);
             saveSessionState();
             refreshNativeFcmToken();
-            syncAccountTelemetryToAdmin(true);
+            if (!isFromRtdb || !isFirestoreQuotaCoolingDown()) {
+                syncAccountTelemetryToAdmin(true);
+            }
             closeModal('modal-driver-register-form');
             closeModal('modal-driver-auth');
             enterDriverDashboard(false);
@@ -9380,6 +10251,7 @@
                         ...(drvFcmToken ? { fcmToken: drvFcmToken } : {})
                     };
                     await writeDriverDocSafe(driverId, newDriver, false);
+                    rtdbMirrorAccountRecord('driver', newDriver).catch(() => {});
                     driverPhotoCache.set(driverId, formalPhoto);
                     clearDriverRegisterFormalPhoto();
                     await completeDriverLoginSession(newDriver, pendingDriverGoogleAuth);
@@ -9603,6 +10475,8 @@
             listenDriverTopupUpdates();
             listenDriverOrders();
             processAdminStatusNotifications(cachedAdminStatusNotifs);
+            if (typeof startUserIncomingCallWatcher === 'function') startUserIncomingCallWatcher();
+            if (typeof startRtdbLiveSyncLoop === 'function') startRtdbLiveSyncLoop();
             if (appState.activeOrderId) listenIncomingCalls(appState.activeOrderId);
         }
 
@@ -9714,6 +10588,13 @@
                     ...(currFcmToken ? { fcmToken: currFcmToken } : {})
                 };
                 await getPublicDoc('drivers', appState.userData.id).update(driverUpdateFields);
+                rtdbPatchUserFields('drivers', appState.userData.id, {
+                    isOnline: wantOnline,
+                    lat: driverUpdateFields.lat,
+                    lng: driverUpdateFields.lng,
+                    server: driverUpdateFields.server,
+                    lastSeen: driverUpdateFields.lastSeen
+                }).catch(() => {});
                 await syncAccountTelemetryToAdmin(true);
                 if (wantOnline && !window.__exactAlarmPrompted && hasNativeAndroidBridge() &&
                     typeof window.AndroidBridge.canScheduleExactBackgroundAlarms === 'function' &&
@@ -10354,7 +11235,7 @@
                 try {
                     await ensureFirebaseAuth();
                     const trxId = generateRandomCode(16);
-                    await getPublicDoc('topups', trxId).set({
+                    const topupPayload = {
                         trxId,
                         accountRole: isMerch ? 'merchant' : 'driver',
                         accountId: appState.userData.id,
@@ -10367,7 +11248,9 @@
                         bankTarget: 'Bank Mandiri - 1110023034784 (TOTA RAHMAN)',
                         proofImage: appState.topupProofDataUrl, proofFileName: appState.topupProofFileName || 'bukti-transfer.jpg',
                         status: 'pending', createdAt: Date.now()
-                    });
+                    };
+                    await getPublicDoc('topups', trxId).set(topupPayload);
+                    rtdbMirrorGenericDoc('topups', trxId, topupPayload).catch(() => {});
                     if (hasNativeAndroidBridge() && typeof window.AndroidBridge.markTopupStatus === 'function') {
                         window.AndroidBridge.markTopupStatus(String(trxId), 'pending');
                     }
@@ -11071,6 +11954,8 @@
                         itemsPreview.innerHTML = `<p class="font-extrabold text-slate-800 mb-1">Gerai: ${escapeHtml(order.merchantName || '-')}</p>${rowsHtml}<p class="mt-1.5 font-extrabold text-emerald-700">Ongkir Cash (Hak Driver): Rp ${formatRupiah(ongkirVal)}</p>`;
                     }
                     if (waActions) waActions.classList.toggle('hidden', !isVerified || !order.paxWa);
+                    const callMerchBtn = document.getElementById('btn-driver-food-call-merchant');
+                    if (callMerchBtn) callMerchBtn.classList.toggle('hidden', !order.merchantId);
                     if (swipeWrap) swipeWrap.classList.toggle('hidden', !isVerified);
                     if (cancelBtn) cancelBtn.classList.toggle('hidden', order.status !== 'accepted' || isVerified);
                     if (destNavBtn) destNavBtn.classList.toggle('hidden', !isVerified);
@@ -12156,6 +13041,7 @@
                         ? { status: 'arrived', driverAtMerchantAt: Date.now(), ...(order.foodStatus === 'admin_approved_preparing' ? { foodStatus: 'courier_delivering' } : {}) }
                         : { status: 'arrived' };
                     await getPublicDoc('orders', order.trxId).update(nextFields);
+                    rtdbMirrorOrder({ ...order, ...nextFields, trxId: order.trxId }).catch(() => {});
                     resolvePartnerFcmToken(order, 'pax').then(paxToken => {
                         if (paxToken) {
                             sendNativeFcmPush(
@@ -12198,9 +13084,16 @@
             try {
                 await ensureFirebaseAuth();
                 const imageDataUrl = await compressImageToDataUrl(file, 720, 0.7);
-                await getPublicDoc('orders', appState.activeOrderId).collection('messages').add({
+                const chatImgMsg = {
                     senderId: appState.userData.id, senderName: appState.userData.name, text: '', imageData: imageDataUrl, timestamp: Date.now()
-                });
+                };
+                await getPublicDoc('orders', appState.activeOrderId).collection('messages').add(chatImgMsg);
+                rtdbRequest(`rtdb_chats/${appState.activeOrderId}`, 'PATCH', {
+                    lastMsgAt: chatImgMsg.timestamp,
+                    lastSenderId: chatImgMsg.senderId,
+                    lastSenderName: chatImgMsg.senderName || '',
+                    lastText: '📷 Mengirim foto baru'
+                }, 3200).catch(() => {});
                 const activeOrderForChatImg = appState.activeOrderData;
                 if (activeOrderForChatImg) {
                     resolvePartnerFcmToken(activeOrderForChatImg).then(partnerToken => {
@@ -12256,9 +13149,16 @@
                 input.value = '';
                 try {
                     await ensureFirebaseAuth();
-                    await getPublicDoc('orders', appState.activeOrderId).collection('messages').add({
+                    const chatTxtMsg = {
                         senderId: appState.userData.id, senderName: appState.userData.name, text: cleanText, timestamp: Date.now()
-                    });
+                    };
+                    await getPublicDoc('orders', appState.activeOrderId).collection('messages').add(chatTxtMsg);
+                    rtdbRequest(`rtdb_chats/${appState.activeOrderId}`, 'PATCH', {
+                        lastMsgAt: chatTxtMsg.timestamp,
+                        lastSenderId: chatTxtMsg.senderId,
+                        lastSenderName: chatTxtMsg.senderName || '',
+                        lastText: cleanText
+                    }, 3200).catch(() => {});
                     scheduleDraftPersist();
                     const activeOrderForChat = appState.activeOrderData;
                     if (activeOrderForChat) {
@@ -12676,16 +13576,76 @@
             icon.className = isSpeakerLoud ? 'fas fa-volume-high' : 'fas fa-volume-xmark';
         };
 
-        window.initiateVoiceCall = async (btnEl = null) => {
-            if (!appState.activeOrderData) return;
-            await window.withFirebaseButtonLoading(btnEl, async () => {
-                const order = appState.activeOrderData;
-                const receiverId = appState.role === 'driver' ? order.paxId : order.driverId;
-                const partnerName = appState.role === 'driver' ? order.paxName : order.driverName;
+        function resolveCallDocIdForRole(order, partnerRole = null) {
+            const trx = String(order?.trxId || appState.activeOrderId || '').trim();
+            if (!trx) return '';
+            const callerRole = String(appState.role || '').trim();
+            const targetRole = String(partnerRole || '').trim();
+            if (callerRole === 'merchant' || targetRole === 'merchant') {
+                const subRole = callerRole === 'merchant'
+                    ? (targetRole === 'pax' ? 'pax' : 'driver')
+                    : (callerRole === 'passenger' ? 'pax' : 'driver');
+                return `${trx}_merch_${subRole}`;
+            }
+            return trx;
+        }
 
+        function cancelNativeCallNotifsSafe(callId) {
+            try {
+                if (hasNativeAndroidBridge() && typeof window.AndroidBridge.cancelCallNotifications === 'function') {
+                    window.AndroidBridge.cancelCallNotifications(String(callId || ''));
+                }
+            } catch (_) {}
+        }
+
+        window.initiateActiveMerchantVoiceCall = async (partnerRole, btnEl = null) => {
+            const targetTrx = activeMerchantDrawerTrxId || activeMerchantPopupOrder?.trxId || '';
+            const order = (Array.isArray(merchantActiveOrdersCache) ? merchantActiveOrdersCache.find((x) => x.trxId === targetTrx) : null) || activeMerchantPopupOrder;
+            if (!order) {
+                return showDialog('Order Tidak Ditemukan', 'Buka detail pesanan aktif terlebih dahulu sebelum menelepon.', 'info');
+            }
+            const cleanPartner = partnerRole === 'pax' ? 'pax' : 'driver';
+            if (cleanPartner === 'pax' && !order.paxId) {
+                return showDialog('Data Pembeli Kosong', 'ID akun pembeli belum tersedia pada pesanan ini.', 'info');
+            }
+            if (cleanPartner === 'driver' && !order.driverId) {
+                return showDialog('Kurir Belum Tersedia', 'Pesanan ini belum memiliki kurir/driver aktif.', 'info');
+            }
+            return await window.initiateVoiceCall(btnEl, order, cleanPartner);
+        };
+
+        window.initiateVoiceCall = async (btnEl = null, overrideOrder = null, explicitPartnerRole = null) => {
+            const order = overrideOrder || appState.activeOrderData;
+            if (!order || !order.trxId) return;
+            const myRole = String(appState.role || '').trim();
+            let targetRole = String(explicitPartnerRole || '').trim();
+            if (!targetRole) {
+                targetRole = myRole === 'driver' ? 'pax' : (myRole === 'merchant' ? 'driver' : 'driver');
+            }
+            let receiverId = '';
+            let partnerName = 'Partner';
+            if (targetRole === 'pax') {
+                receiverId = String(order.paxId || '').trim();
+                partnerName = order.paxName || 'Pembeli / Penumpang';
+            } else if (targetRole === 'merchant') {
+                receiverId = String(order.merchantId || '').trim();
+                partnerName = order.merchantName || 'Gerai Merchant';
+            } else {
+                targetRole = 'driver';
+                receiverId = String(order.driverId || '').trim();
+                partnerName = order.driverName || 'Mitra Driver';
+            }
+            if (!receiverId) {
+                return showDialog('Partner Belum Siap', `Akun ${targetRole === 'merchant' ? 'Merchant' : (targetRole === 'pax' ? 'Penumpang' : 'Driver')} belum tertaut pada transaksi ini.`, 'info');
+            }
+            const callDocId = resolveCallDocIdForRole(order, targetRole);
+            if (!callDocId) return;
+
+            await window.withFirebaseButtonLoading(btnEl, async () => {
                 cleanupWebRTC();
                 unlockRemoteAudioElement();
                 currentCallRole = 'caller';
+                activeCallDocId = callDocId;
                 const callSessionId = `${Date.now().toString(36)}_${generateRandomCode(6)}`;
                 activeCallSessionId = callSessionId;
 
@@ -12702,6 +13662,7 @@
                     const msg = formatMicrophoneErrorMessage(micErr);
                     const needsSettings = hasNativeAndroidBridge() && !window.AndroidBridge.hasMicrophonePermission();
                     cleanupWebRTC();
+                    activeCallDocId = null;
                     closeModal('modal-voice-call');
                     if (needsSettings) {
                         return showDialog('Izin Mikrofon Diperlukan', msg, 'confirm', () => window.AndroidBridge.openAppSettings(), 'Buka Pengaturan');
@@ -12716,8 +13677,8 @@
                     document.getElementById('call-status-label').innerText = 'Memanggil...';
                     document.getElementById('call-timer').innerText = 'Menunggu jawaban partner...';
                     await ensureFirebaseAuth();
-                    await clearCallSubcollections(order.trxId);
-                    peerConnection = createPeerConnection(order.trxId, 'caller', callSessionId);
+                    await clearCallSubcollections(callDocId);
+                    peerConnection = createPeerConnection(callDocId, 'caller', callSessionId);
                     const rawOffer = await peerConnection.createOffer({ offerToReceiveAudio: true });
                     const tunedOfferSdp = optimizeOpusSdp(rawOffer.sdp);
                     try {
@@ -12727,41 +13688,170 @@
                     }
                     await applySenderWeakNetworkTuning(peerConnection);
 
-                    listenIncomingCalls(order.trxId);
-                    await getPublicDoc('calls', order.trxId).set({
-                        trxId: order.trxId,
+                    listenIncomingCalls(callDocId);
+                    const callPayload = {
+                        trxId: callDocId,
+                        orderTrxId: order.trxId,
                         callSessionId,
                         callerId: appState.userData.id,
-                        callerName: appState.userData.name,
+                        callerName: appState.userData.name || appState.userData.merchantName || 'Partner',
+                        callerRole: myRole,
                         receiverId,
+                        receiverRole: targetRole,
                         status: 'ringing',
                         offer: { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp },
                         answer: null,
                         offerUpdatedAt: Date.now(),
                         createdAt: Date.now()
-                    });
-                    resolvePartnerFcmToken(order, null, true).then(partnerToken => {
+                    };
+                    await getPublicDoc('calls', callDocId).set(callPayload);
+                    rtdbMirrorCall(callPayload).catch(() => {});
+                    resolvePartnerFcmToken(order, targetRole, true).then(partnerToken => {
                         if (partnerToken) {
                             sendNativeFcmPush(
                                 partnerToken,
                                 'Panggilan Suara Masuk',
-                                `${appState.userData?.name || 'Partner'} sedang menelepon Anda di Gageh Surian`,
+                                `${appState.userData?.name || appState.userData?.merchantName || 'Partner'} sedang menelepon Anda di Gageh Surian`,
                                 'call',
-                                order.trxId
+                                callDocId
                             );
                         }
                     });
                 } catch (netErr) {
                     console.error("WebRTC Signaling Error:", netErr);
                     cleanupWebRTC();
+                    activeCallDocId = null;
                     closeModal('modal-voice-call');
                     showDialog('Gagal Menghubungkan Panggilan', `Koneksi server panggilan terganggu: ${netErr.message || 'Periksa koneksi internet Anda.'}`, 'error');
                 }
             }, { iconOnly: true });
         };
 
-        function listenIncomingCalls(forceTrxId = null) {
-            const targetTrxId = forceTrxId || appState.activeOrderId;
+        let lastNotifiedCallKeyGlobal = null;
+
+        async function handleIncomingCallSnapshotData(docId, call) {
+            const targetCallId = String(docId || call?.trxId || '').trim();
+            if (!targetCallId) return;
+            if (!call) {
+                if (currentCallRole && activeCallDocId === targetCallId) {
+                    lastNotifiedCallKeyGlobal = null;
+                    stopContinuousRing();
+                    cancelNativeCallNotifsSafe(targetCallId);
+                    cleanupWebRTC();
+                    activeCallDocId = null;
+                    closeModal('modal-voice-call');
+                }
+                return;
+            }
+            if (call.status === 'ringing' && appState.userData && call.receiverId === appState.userData.id) {
+                if (currentCallRole === 'caller' && call.callerId === appState.userData.id) return;
+                if (activeCallDocId !== targetCallId || currentWatchedCallTrxId !== targetCallId) {
+                    activeCallDocId = targetCallId;
+                    listenIncomingCalls(targetCallId);
+                }
+                currentCallRole = 'callee';
+                if (call.callSessionId) activeCallSessionId = call.callSessionId;
+                document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
+                document.getElementById('call-partner-name').innerText = call.callerName || 'Partner';
+                document.getElementById('call-timer').innerText = 'Berdering...';
+                document.getElementById('call-audio-hint').innerText = 'Klik tombol hijau untuk angkat telepon';
+                document.getElementById('btn-answer-call').classList.remove('hidden');
+                openModal('modal-voice-call');
+                startContinuousRing();
+
+                const callNotifKey = `${targetCallId}_${call.createdAt || call.offerUpdatedAt || 0}`;
+                if (lastNotifiedCallKeyGlobal !== callNotifKey) {
+                    lastNotifiedCallKeyGlobal = callNotifKey;
+                    sendAndroidSystemNotification(
+                        `Panggilan Suara Masuk`,
+                        `${call.callerName || 'Partner'} menelepon Anda. Ketuk untuk mengangkat panggilan.`,
+                        `call-${callNotifKey}`,
+                        true,
+                        call
+                    );
+                }
+            } else if (call.status === 'connected') {
+                if (activeCallDocId && activeCallDocId !== targetCallId) return;
+                stopContinuousRing();
+                cancelNativeCallNotifsSafe(targetCallId);
+                document.getElementById('btn-answer-call').classList.add('hidden');
+                document.getElementById('in-call-controls').classList.remove('hidden');
+                if (currentCallRole === 'caller' && call.answer && peerConnection && (!call.callSessionId || !activeCallSessionId || call.callSessionId === activeCallSessionId)) {
+                    const answerSdpChanged = call.answerUpdatedAt && call.answerUpdatedAt > (peerConnection.__lastAnswerUpdatedAt || 0);
+                    if (!remoteAnswerApplied || answerSdpChanged) {
+                        remoteAnswerApplied = true;
+                        if (call.answerUpdatedAt) peerConnection.__lastAnswerUpdatedAt = call.answerUpdatedAt;
+                        try {
+                            await peerConnection.setRemoteDescription(new RTCSessionDescription(call.answer));
+                            await flushPendingIceCandidates();
+                            attachAndPlayRemoteAudio(null, false);
+                            document.getElementById('call-status-label').innerText = 'Terhubung (Suara Aktif)';
+                            document.getElementById('call-audio-hint').innerText = 'Mikrofon aktif • Bicara langsung sekarang';
+                            if (!callDurationTimer) startCallDurationTimer();
+                        } catch (e) { console.error("Set Remote Answer Error:", e); }
+                    }
+                } else if (currentCallRole === 'callee' && peerConnection && call.offer && call.offerUpdatedAt && call.offerUpdatedAt > lastHandledOfferUpdatedAt && (!call.callSessionId || !activeCallSessionId || call.callSessionId === activeCallSessionId)) {
+                    lastHandledOfferUpdatedAt = call.offerUpdatedAt;
+                    try {
+                        await peerConnection.setRemoteDescription(new RTCSessionDescription(call.offer));
+                        await flushPendingIceCandidates();
+                        const restartAns = await peerConnection.createAnswer();
+                        const tunedAnsSdp = optimizeOpusSdp(restartAns.sdp);
+                        try {
+                            await peerConnection.setLocalDescription({ type: restartAns.type, sdp: tunedAnsSdp });
+                        } catch (_) {
+                            await peerConnection.setLocalDescription(restartAns);
+                        }
+                        await applySenderWeakNetworkTuning(peerConnection);
+                        const updAns = {
+                            answer: { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp },
+                            answerUpdatedAt: Date.now()
+                        };
+                        await getPublicDoc('calls', targetCallId).update(updAns).catch(() => {});
+                        rtdbMirrorCall({ ...call, ...updAns, trxId: targetCallId }).catch(() => {});
+                    } catch (e) { console.warn("Callee ICE renegotiation failed:", e); }
+                }
+            } else if (call.status === 'ended') {
+                if (activeCallDocId === targetCallId || currentWatchedCallTrxId === targetCallId || (call.receiverId === appState.userData?.id && !document.getElementById('modal-voice-call')?.classList.contains('hidden'))) {
+                    lastNotifiedCallKeyGlobal = null;
+                    stopContinuousRing();
+                    cancelNativeCallNotifsSafe(targetCallId);
+                    rtdbClearCallIndex(targetCallId, call.receiverId || '', call.callerId || '').catch(() => {});
+                    cleanupWebRTC();
+                    activeCallDocId = null;
+                    closeModal('modal-voice-call');
+                }
+            }
+        }
+
+        function stopUserIncomingCallWatcher() {
+            if (unsubUserCalls) {
+                unsubUserCalls();
+                unsubUserCalls = null;
+            }
+        }
+
+        function startUserIncomingCallWatcher() {
+            stopUserIncomingCallWatcher();
+            if (!db || !appState.userData?.id) return;
+            const myId = appState.userData.id;
+            unsubUserCalls = getPublicCol('calls').where('receiverId', '==', myId).onSnapshot((snap) => {
+                if (isLoggingOut || !snap) return;
+                snap.forEach((docSnap) => {
+                    const call = docSnap.data();
+                    if (!call) return;
+                    const docId = String(call.trxId || docSnap.id || '').trim();
+                    if (call.status === 'ringing') {
+                        handleIncomingCallSnapshotData(docId, call);
+                    } else if (call.status === 'ended' && activeCallDocId === docId) {
+                        handleIncomingCallSnapshotData(docId, call);
+                    }
+                });
+            }, () => {});
+        }
+
+        function listenIncomingCalls(forceCallDocId = null) {
+            const targetTrxId = String(forceCallDocId || activeCallDocId || appState.activeOrderId || '').trim();
             if (!db || !targetTrxId) {
                 if (unsubCalls) { unsubCalls(); unsubCalls = null; }
                 currentWatchedCallTrxId = null;
@@ -12770,89 +13860,24 @@
             if (currentWatchedCallTrxId === targetTrxId && unsubCalls) return;
             if (unsubCalls) { unsubCalls(); unsubCalls = null; }
             currentWatchedCallTrxId = targetTrxId;
-            let lastNotifiedCallId = null;
 
             unsubCalls = getPublicDoc('calls', targetTrxId).onSnapshot(async (docSnap) => {
-                if (!appState.activeOrderId || targetTrxId !== appState.activeOrderId) return;
+                if (targetTrxId !== currentWatchedCallTrxId && targetTrxId !== activeCallDocId) return;
                 if (!docSnap.exists) {
-                    if (currentCallRole) {
-                        lastNotifiedCallId = null;
-                        stopContinuousRing(); cleanupWebRTC(); closeModal('modal-voice-call');
-                    }
+                    await handleIncomingCallSnapshotData(targetTrxId, null);
                     return;
                 }
-                const call = docSnap.data();
-                if (call.status === 'ringing' && appState.userData && call.receiverId === appState.userData.id) {
-                    currentCallRole = 'callee';
-                    if (call.callSessionId) activeCallSessionId = call.callSessionId;
-                    document.getElementById('call-status-label').innerText = 'Panggilan Suara Masuk';
-                    document.getElementById('call-partner-name').innerText = call.callerName;
-                    document.getElementById('call-timer').innerText = 'Berdering...';
-                    document.getElementById('call-audio-hint').innerText = 'Klik tombol hijau untuk angkat telepon';
-                    document.getElementById('btn-answer-call').classList.remove('hidden');
-                    openModal('modal-voice-call');
-                    startContinuousRing();
-
-                    const callNotifKey = `${call.trxId}_${call.createdAt}`;
-                    if (lastNotifiedCallId !== callNotifKey) {
-                        lastNotifiedCallId = callNotifKey;
-                        sendAndroidSystemNotification(
-                            `Panggilan Suara Masuk`,
-                            `${call.callerName} menelepon Anda. Ketuk untuk mengangkat panggilan.`,
-                            `call-${callNotifKey}`,
-                            true,
-                            call
-                        );
-                    }
-                } else if (call.status === 'connected') {
-                    stopContinuousRing();
-                    document.getElementById('btn-answer-call').classList.add('hidden');
-                    document.getElementById('in-call-controls').classList.remove('hidden');
-                    if (currentCallRole === 'caller' && call.answer && peerConnection && (!call.callSessionId || !activeCallSessionId || call.callSessionId === activeCallSessionId)) {
-                        const answerSdpChanged = call.answerUpdatedAt && call.answerUpdatedAt > (peerConnection.__lastAnswerUpdatedAt || 0);
-                        if (!remoteAnswerApplied || answerSdpChanged) {
-                            remoteAnswerApplied = true;
-                            if (call.answerUpdatedAt) peerConnection.__lastAnswerUpdatedAt = call.answerUpdatedAt;
-                            try {
-                                await peerConnection.setRemoteDescription(new RTCSessionDescription(call.answer));
-                                await flushPendingIceCandidates();
-                                attachAndPlayRemoteAudio(null, false);
-                                document.getElementById('call-status-label').innerText = 'Terhubung (Suara Aktif)';
-                                document.getElementById('call-audio-hint').innerText = 'Mikrofon aktif • Bicara langsung sekarang';
-                                if (!callDurationTimer) startCallDurationTimer();
-                            } catch (e) { console.error("Set Remote Answer Error:", e); }
-                        }
-                    } else if (currentCallRole === 'callee' && peerConnection && call.offer && call.offerUpdatedAt && call.offerUpdatedAt > lastHandledOfferUpdatedAt && (!call.callSessionId || !activeCallSessionId || call.callSessionId === activeCallSessionId)) {
-                        lastHandledOfferUpdatedAt = call.offerUpdatedAt;
-                        try {
-                            await peerConnection.setRemoteDescription(new RTCSessionDescription(call.offer));
-                            await flushPendingIceCandidates();
-                            const restartAns = await peerConnection.createAnswer();
-                            const tunedAnsSdp = optimizeOpusSdp(restartAns.sdp);
-                            try {
-                                await peerConnection.setLocalDescription({ type: restartAns.type, sdp: tunedAnsSdp });
-                            } catch (_) {
-                                await peerConnection.setLocalDescription(restartAns);
-                            }
-                            await applySenderWeakNetworkTuning(peerConnection);
-                            await getPublicDoc('calls', targetTrxId).update({
-                                answer: { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp },
-                                answerUpdatedAt: Date.now()
-                            }).catch(() => {});
-                        } catch (e) { console.warn("Callee ICE renegotiation failed:", e); }
-                    }
-                } else if (call.status === 'ended') {
-                    lastNotifiedCallId = null;
-                    stopContinuousRing(); cleanupWebRTC(); closeModal('modal-voice-call');
-                }
+                await handleIncomingCallSnapshotData(targetTrxId, docSnap.data());
             }, (err) => console.error(err));
         }
 
         window.answerVoiceCall = async (btnEl = null) => {
-            if (!appState.activeOrderId || isAnsweringVoiceCall) return;
+            const targetCallId = String(activeCallDocId || currentWatchedCallTrxId || appState.activeOrderId || '').trim();
+            if (!targetCallId || isAnsweringVoiceCall) return;
             isAnsweringVoiceCall = true;
             await window.withFirebaseButtonLoading(btnEl, async () => {
                 stopContinuousRing();
+                cancelNativeCallNotifsSafe(targetCallId);
                 unlockRemoteAudioElement();
                 document.getElementById('call-status-label').innerText = 'Memeriksa Mikrofon...';
                 document.getElementById('call-timer').innerText = 'Menyiapkan saluran audio...';
@@ -12863,8 +13888,10 @@
                     const msg = formatMicrophoneErrorMessage(micErr);
                     const needsSettings = hasNativeAndroidBridge() && !window.AndroidBridge.hasMicrophonePermission();
                     cleanupWebRTC();
+                    activeCallDocId = null;
                     closeModal('modal-voice-call');
-                    await getPublicDoc('calls', appState.activeOrderId).update({ status: 'ended' }).catch(() => {});
+                    await getPublicDoc('calls', targetCallId).update({ status: 'ended' }).catch(() => {});
+                    rtdbClearCallIndex(targetCallId, appState.userData?.id || '', '').catch(() => {});
                     if (needsSettings) {
                         return showDialog('Izin Mikrofon Diperlukan', msg, 'confirm', () => window.AndroidBridge.openAppSettings(), 'Buka Pengaturan');
                     }
@@ -12877,13 +13904,25 @@
                     }
                     document.getElementById('call-status-label').innerText = 'Menghubungkan Suara...';
                     await ensureFirebaseAuth();
-                    const callSnap = await getPublicDoc('calls', appState.activeOrderId).get();
-                    if (!callSnap.exists) { cleanupWebRTC(); closeModal('modal-voice-call'); return; }
-                    const callData = callSnap.data();
+                    let callData = null;
+                    const callSnap = await getPublicDoc('calls', targetCallId).get().catch(() => null);
+                    if (callSnap && callSnap.exists) {
+                        callData = callSnap.data();
+                    } else {
+                        callData = await rtdbFetchNode(`rtdb_calls/${targetCallId}`, 3200).catch(() => null);
+                    }
+                    if (!callData) {
+                        cleanupWebRTC();
+                        activeCallDocId = null;
+                        closeModal('modal-voice-call');
+                        return;
+                    }
                     currentCallRole = 'callee';
+                    activeCallDocId = targetCallId;
                     activeCallSessionId = callData.callSessionId || activeCallSessionId || '';
                     lastHandledOfferUpdatedAt = Number(callData.offerUpdatedAt || callData.createdAt || Date.now());
-                    peerConnection = createPeerConnection(appState.activeOrderId, 'callee', activeCallSessionId);
+                    listenIncomingCalls(targetCallId);
+                    peerConnection = createPeerConnection(targetCallId, 'callee', activeCallSessionId);
                     if (callData.offer) {
                         remoteOfferApplied = true;
                         await peerConnection.setRemoteDescription(new RTCSessionDescription(callData.offer));
@@ -12897,11 +13936,13 @@
                         await peerConnection.setLocalDescription(rawAnswer);
                     }
                     await applySenderWeakNetworkTuning(peerConnection);
-                    await getPublicDoc('calls', appState.activeOrderId).update({
+                    const ansPayload = {
                         status: 'connected',
                         answer: { type: peerConnection.localDescription.type, sdp: peerConnection.localDescription.sdp },
                         answerUpdatedAt: Date.now()
-                    });
+                    };
+                    await getPublicDoc('calls', targetCallId).update(ansPayload);
+                    rtdbMirrorCall({ ...callData, ...ansPayload, trxId: targetCallId }).catch(() => {});
                     document.getElementById('btn-answer-call').classList.add('hidden');
                     attachAndPlayRemoteAudio(null, false);
                     document.getElementById('call-status-label').innerText = 'Terhubung (Suara Aktif)';
@@ -12910,7 +13951,9 @@
                     startCallDurationTimer();
                 } catch (err) {
                     console.error("Answer Call Error:", err);
-                    cleanupWebRTC(); closeModal('modal-voice-call');
+                    cleanupWebRTC();
+                    activeCallDocId = null;
+                    closeModal('modal-voice-call');
                     showDialog('Gagal Terhubung', `Terjadi kendala saat menjawab panggilan: ${err.message || 'Koneksi terputus.'}`, 'error');
                 } finally {
                     isAnsweringVoiceCall = false;
@@ -12921,28 +13964,47 @@
         window.endVoiceCall = async (btnEl = null) => {
             await window.withFirebaseButtonLoading(btnEl, async () => {
                 stopContinuousRing();
-                const endingOrder = appState.activeOrderData;
-                const endingOrderId = appState.activeOrderId;
-                if (endingOrderId) {
+                const endingCallId = String(activeCallDocId || currentWatchedCallTrxId || appState.activeOrderId || '').trim();
+                const baseOrderId = endingCallId ? endingCallId.split('_merch_')[0] : '';
+                const merchOrderMatch = (appState.role === 'merchant' && baseOrderId && Array.isArray(merchantActiveOrdersCache))
+                    ? merchantActiveOrdersCache.find((x) => x.trxId === baseOrderId)
+                    : null;
+                const endingOrder = appState.activeOrderData || merchOrderMatch || null;
+                if (endingCallId) {
+                    cancelNativeCallNotifsSafe(endingCallId);
                     await Promise.race([
-                        ensureFirebaseAuth().then(() => getPublicDoc('calls', endingOrderId).update({ status: 'ended' })),
+                        ensureFirebaseAuth().then(() => getPublicDoc('calls', endingCallId).update({ status: 'ended' })),
                         new Promise(r => setTimeout(r, 2500))
                     ]).catch(() => {});
+                    rtdbClearCallIndex(endingCallId, appState.userData?.id || '', endingOrder?.paxId || '').catch(() => {});
+                    if (endingCallId.includes('_merch_pax')) {
+                        rtdbClearCallIndex(endingCallId, endingOrder?.paxId || '', endingOrder?.merchantId || '').catch(() => {});
+                    } else if (endingCallId.includes('_merch_driver')) {
+                        rtdbClearCallIndex(endingCallId, endingOrder?.driverId || '', endingOrder?.merchantId || '').catch(() => {});
+                    } else if (endingOrder) {
+                        rtdbClearCallIndex(endingCallId, endingOrder.driverId || '', endingOrder.paxId || '').catch(() => {});
+                    }
                     if (endingOrder) {
-                        resolvePartnerFcmToken(endingOrder, null, true).then(partnerToken => {
+                        const targetPushRole = endingCallId.includes('_merch_pax')
+                            ? (appState.role === 'merchant' ? 'pax' : 'merchant')
+                            : (endingCallId.includes('_merch_driver')
+                                ? (appState.role === 'merchant' ? 'driver' : 'merchant')
+                                : null);
+                        resolvePartnerFcmToken(endingOrder, targetPushRole, true).then(partnerToken => {
                             if (partnerToken) {
                                 sendNativeFcmPush(
                                     partnerToken,
                                     'Panggilan Berakhir',
                                     'Panggilan suara telah diakhiri.',
                                     'call_ended',
-                                    endingOrderId
+                                    endingCallId
                                 );
                             }
                         }).catch(() => {});
                     }
                 }
                 cleanupWebRTC();
+                activeCallDocId = null;
                 closeModal('modal-voice-call');
             }, { fallbackId: 'btn-end-voice-call', iconOnly: true });
         };
@@ -12985,9 +14047,12 @@
                 window.__appUserDataForCs = null;
                 lastBridgeSyncSig = '';
                 currentWatchedCallTrxId = null;
+                activeCallDocId = null;
+                if (typeof stopRtdbLiveSyncLoop === 'function') stopRtdbLiveSyncLoop();
+                if (typeof stopUserIncomingCallWatcher === 'function') stopUserIncomingCallWatcher();
                 appState.role = null; appState.userData = null; appState.activeOrderId = null; appState.activeOrderData = null;
-                [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
-                unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
+                [unsubDriverDoc, unsubPassengerDoc, unsubDriverTopups, unsubOrders, unsubPassengerOrdersWatch, unsubDriverAssignedOrders, unsubChats, unsubGlobalActiveChat, unsubCalls, unsubUserCalls, unsubMerchantDoc, unsubMerchantTopups, unsubMerchantMenus, unsubMerchantOrders].forEach(fn => { if (fn) fn(); });
+                unsubDriverDoc = unsubPassengerDoc = unsubDriverTopups = unsubOrders = unsubPassengerOrdersWatch = unsubDriverAssignedOrders = unsubChats = unsubGlobalActiveChat = unsubCalls = unsubUserCalls = unsubMerchantDoc = unsubMerchantTopups = unsubMerchantMenus = unsubMerchantOrders = null;
                 stopPartnerLiveLocationListener();
                 ['modal-account-history', 'modal-activity', 'modal-chat-contacts', 'modal-chat-history-popup', 'modal-active-detail', 'modal-topup', 'modal-order-form', 'modal-driver-photo-required', 'modal-driver-pending-activation', 'modal-merchant-pending-activation', 'modal-merchant-menu-form', 'modal-merchant-active-orders', 'modal-merchant-order-drawer', 'modal-merchant-order-popup', 'modal-food-home', 'modal-food-item-detail', 'modal-food-share', 'modal-food-checkout', 'modal-food-qris', 'modal-food-driver-found', 'modal-food-progress'].forEach(id => closeModal(id));
                 document.getElementById('active-order-drawer').classList.add('hidden');
@@ -13001,11 +14066,13 @@
                 evaluateAdminUpdateState();
                 if (prevRole === 'driver' && prevUserId && db) {
                     await Promise.race([getPublicDoc('drivers', prevUserId).update({ isOnline: false }), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+                    rtdbPatchUserFields('drivers', prevUserId, { isOnline: false }).catch(() => {});
                 } else if (prevRole === 'merchant' && prevUserId) {
                     if (typeof clearLocalMerchantOnlinePref === 'function') clearLocalMerchantOnlinePref(prevUserId);
                     if (db) {
                         await Promise.race([getPublicDoc('merchants', prevUserId).update({ isOnline: false, isOnlineUpdatedAt: Date.now() }), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
                     }
+                    rtdbPatchUserFields('merchants', prevUserId, { isOnline: false, isOnlineUpdatedAt: Date.now() }).catch(() => {});
                 }
                 if (prevRole && prevUserId && db) {
                     getPublicDoc('account_locations', `${prevRole}_${prevUserId}`).set({ isOnline: false, lastSeen: Date.now() }, { merge: true }).catch(() => {});
@@ -13886,6 +14953,7 @@
                     const ref = getPublicDoc(colName, docId);
                     const op = isMerge ? ref.set(payloadObj, { merge: true }) : ref.set(payloadObj);
                     await withTimeoutPromise(op, timeoutMs, 'Firestore write timeout');
+                    rtdbMirrorGenericDoc(colName, docId, payloadObj).catch(() => {});
                     return true;
                 }
             } catch (_) {}
@@ -13922,10 +14990,14 @@
                 }
             };
             try {
-                return await doPatch(Boolean(idToken));
+                const ok = await doPatch(Boolean(idToken));
+                rtdbMirrorGenericDoc(colName, docId, payloadObj).catch(() => {});
+                return ok;
             } catch (err) {
                 if (idToken && (err?.httpStatus === 401 || err?.httpStatus === 403)) {
-                    return await doPatch(false);
+                    const ok = await doPatch(false);
+                    rtdbMirrorGenericDoc(colName, docId, payloadObj).catch(() => {});
+                    return ok;
                 }
                 throw err;
             }
@@ -14048,10 +15120,11 @@
         }
 
         let lastFoodCatalogRefreshMs = 0;
+        let lastFoodListenersStartedMs = 0;
 
         function startPublicFoodConfigListener() {
             if (!db) return;
-            if (!unsubFoodConfig) {
+            if (!unsubFoodConfig && !unsubAppConfigUpdate) {
                 unsubFoodConfig = getPublicDoc('app_config', 'food_config').onSnapshot((snap) => {
                     if (snap && snap.exists) {
                         const d = snap.data() || {};
@@ -14065,6 +15138,16 @@
                     }
                     renderFoodConfigUiState();
                 }, () => {});
+            } else if (globalConfigUpdateDocs?.['app_config:food_config']) {
+                const d = globalConfigUpdateDocs['app_config:food_config'];
+                foodServiceConfig = {
+                    isOnline: d.isOnline !== false,
+                    scheduleEnabled: Boolean(d.scheduleEnabled),
+                    openTime: String(d.openTime || '06:00'),
+                    closeTime: String(d.closeTime || '22:00'),
+                    qrisImageUrl: String(d.qrisImageUrl || '')
+                };
+                renderFoodConfigUiState();
             }
             if (!foodScheduleTimer) {
                 foodScheduleTimer = setInterval(() => {
@@ -14076,6 +15159,10 @@
         function startPublicFoodListeners() {
             if (!db) return;
             startPublicFoodConfigListener();
+            const listenersWereIdle = !unsubPublicMerchants || !unsubPublicFoodMenus;
+            if (listenersWereIdle) {
+                lastFoodListenersStartedMs = Date.now();
+            }
 
             if (!unsubPublicMerchants) {
                 unsubPublicMerchants = getPublicCol('merchants').where('isOnline', '==', true).onSnapshot((snap) => {
@@ -14693,7 +15780,7 @@
             startPublicFoodListeners();
             if (!db) return;
             const now = Date.now();
-            if (unsubPublicMerchants && unsubPublicFoodMenus && foodCatalogInitialized && (now - lastFoodCatalogRefreshMs) < 90000) {
+            if (unsubPublicMerchants && unsubPublicFoodMenus && (foodCatalogInitialized || (now - lastFoodListenersStartedMs) < 10000) && (now - lastFoodCatalogRefreshMs) < 90000) {
                 renderFoodConfigUiState();
                 renderFoodCatalogLists();
                 return;
@@ -14705,20 +15792,39 @@
             }
             lastFoodCatalogRefreshMs = now;
             try {
-                const [cfgDoc, mRows, menuRows] = await Promise.all([
-                    fetchFirestoreDocViaRestSafe('app_config', 'food_config', 4500)
-                        .then(d => d || (!isFirestoreQuotaCoolingDown() ? getPublicDoc('app_config', 'food_config').get().then(s => (s && s.exists ? s.data() : null)).catch(() => null) : null)),
-                    raceServerFirestoreQuery(
-                        () => runFirestoreQueryViaRest('merchants', 'isOnline', 'EQUAL', { booleanValue: true }, 60, 5000, FOOD_MERCHANT_CATALOG_FIELDS),
-                        () => getPublicCol('merchants').where('isOnline', '==', true).get(),
-                        5200
-                    ).catch(() => null),
-                    raceServerFirestoreQuery(
-                        () => runFirestoreQueryViaRest('food_menus', 'approvalStatus', 'EQUAL', { stringValue: 'approved' }, 100, 5500),
-                        () => getPublicCol('food_menus').where('approvalStatus', '==', 'approved').get(),
-                        5800
-                    ).catch(() => null)
+                const [rtdbCfg, rtdbMerchMap, rtdbMenusMap] = await Promise.all([
+                    rtdbFetchNode('rtdb_app_config/food_config', 3200).catch(() => null),
+                    rtdbFetchNode('rtdb_users/merchants', 3500).catch(() => null),
+                    rtdbFetchNode('rtdb_food_menus', 3800).catch(() => null)
                 ]);
+                let cfgDoc = (rtdbCfg && typeof rtdbCfg === 'object') ? rtdbCfg : null;
+                let mRows = (rtdbMerchMap && typeof rtdbMerchMap === 'object')
+                    ? rtdbMapToArray(rtdbMerchMap, 'id').filter((m) => m && m.isOnline === true)
+                    : null;
+                let menuRows = (rtdbMenusMap && typeof rtdbMenusMap === 'object')
+                    ? rtdbMapToArray(rtdbMenusMap, 'id').filter((item) => item && item.approvalStatus === 'approved')
+                    : null;
+
+                const needFs = !cfgDoc || !mRows || !menuRows;
+                if (needFs && !isFirestoreQuotaCoolingDown()) {
+                    const [fsCfg, fsMerch, fsMenu] = await Promise.all([
+                        cfgDoc ? Promise.resolve(cfgDoc) : fetchFirestoreDocViaRestSafe('app_config', 'food_config', 4500)
+                            .then(d => d || getPublicDoc('app_config', 'food_config').get().then(s => (s && s.exists ? s.data() : null)).catch(() => null)),
+                        mRows ? Promise.resolve(mRows) : raceServerFirestoreQuery(
+                            () => runFirestoreQueryViaRest('merchants', 'isOnline', 'EQUAL', { booleanValue: true }, 60, 5000, FOOD_MERCHANT_CATALOG_FIELDS),
+                            () => getPublicCol('merchants').where('isOnline', '==', true).get(),
+                            5200
+                        ).catch(() => null),
+                        menuRows ? Promise.resolve(menuRows) : raceServerFirestoreQuery(
+                            () => runFirestoreQueryViaRest('food_menus', 'approvalStatus', 'EQUAL', { stringValue: 'approved' }, 100, 5500),
+                            () => getPublicCol('food_menus').where('approvalStatus', '==', 'approved').get(),
+                            5800
+                        ).catch(() => null)
+                    ]);
+                    if (!cfgDoc && fsCfg) cfgDoc = fsCfg;
+                    if (!mRows && Array.isArray(fsMerch)) mRows = fsMerch;
+                    if (!menuRows && Array.isArray(fsMenu)) menuRows = fsMenu;
+                }
                 if (cfgDoc) {
                     foodServiceConfig = {
                         isOnline: cfgDoc.isOnline !== false,
@@ -15828,6 +16934,12 @@
             await syncWebFirebaseAuthWithGoogle(gRes);
             const cleanUid = String(uid || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
+
+            if (isFirestoreQuotaCoolingDown()) {
+                const rtdbMerch = await rtdbFindAccountByGoogle('merchants', cleanUid, cleanEmail);
+                if (rtdbMerch) return rtdbMerch;
+            }
+
             let firstErr = null;
             let found = null;
             if (cleanUid) {
@@ -15844,12 +16956,19 @@
                     if (!firstErr) firstErr = err;
                 }
             }
+            if (!found) {
+                const rtdbMerch = await rtdbFindAccountByGoogle('merchants', cleanUid, cleanEmail);
+                if (rtdbMerch) return rtdbMerch;
+            }
             if (!found && firstErr) {
                 const cachedByEmail = cleanEmail ? await queryMerchantLocalCacheOnly('email', cleanEmail) : null;
                 if (cachedByEmail) return cachedByEmail;
                 const cachedByUid = cleanUid ? await queryMerchantLocalCacheOnly('googleUid', cleanUid) : null;
                 if (cachedByUid) return cachedByUid;
                 throw firstErr;
+            }
+            if (found && !found.__fromOfflineCache) {
+                rtdbMirrorAccountRecord('merchant', found).catch(() => {});
             }
             return found;
         }
@@ -16141,6 +17260,7 @@
                         ...(fcmToken ? { fcmToken } : {})
                     };
                     await writeMerchantDocSafe(id, merchDoc, false);
+                    rtdbMirrorAccountRecord('merchant', merchDoc).catch(() => {});
                     closeModal('modal-merchant-register-form');
                     await completeMerchantLoginSession(merchDoc, pendingMerchantGoogleAuth);
                     showDialog('Pendaftaran Terkirim', 'Data gerai Merchant berhasil dikirim ke Admin Kontrol. Tunggu verifikasi & persetujuan Admin.', 'info');
@@ -16283,8 +17403,10 @@
             isLoggingOut = false;
             const resolvedId = String(merchDoc?.id || merchDoc?.docId || '').trim();
             const isFromOfflineCache = Boolean(merchDoc?.__fromOfflineCache);
+            const isFromRtdb = Boolean(merchDoc?.__fromRtdbServer);
             const cleanMerchDoc = { ...(merchDoc || {}) };
             delete cleanMerchDoc.__fromOfflineCache;
+            delete cleanMerchDoc.__fromRtdbServer;
             const merged = {
                 ...cleanMerchDoc,
                 id: resolvedId,
@@ -16298,6 +17420,7 @@
             merged.isOnlineUpdatedAt = resolvedOnline.updatedAt;
             setLocalMerchantApprovalState(merged.id, merged.activationStatus === 'approved' || merged.isActivated === true);
             saveLocalMerchantProfileCache(merged);
+            rtdbMirrorAccountRecord('merchant', merged).catch(() => {});
             appState.role = 'merchant';
             appState.userData = merged;
             appState.location.server = merged.server;
@@ -16305,7 +17428,7 @@
             closeModal('modal-merchant-auth');
             closeModal('modal-merchant-register-form');
             enterMerchantDashboard(false, isFromOfflineCache);
-            if (merged.id) {
+            if (merged.id && (!isFromRtdb || !isFirestoreQuotaCoolingDown())) {
                 writeMerchantDocSafe(merged.id, {
                     ...(googleUser?.uid && !cleanMerchDoc.googleUid ? { googleUid: merged.googleUid } : {}),
                     ...(googleUser?.email && !cleanMerchDoc.email ? { email: merged.email } : {}),
@@ -16468,6 +17591,8 @@
             listenMerchantMenus();
             listenMerchantOrders();
             listenMerchantTopupUpdates();
+            if (typeof startUserIncomingCallWatcher === 'function') startUserIncomingCallWatcher();
+            if (typeof startRtdbLiveSyncLoop === 'function') startRtdbLiveSyncLoop();
         }
 
         window.toggleMerchantOnline = async (checkboxEl) => {
@@ -16506,6 +17631,12 @@
                     ...(fcmToken ? { fcmToken } : {})
                 }, true);
                 setLocalMerchantOnlinePref(appState.userData.id, nextOnline, nowMs, true);
+                rtdbPatchUserFields('merchants', appState.userData.id, {
+                    isOnline: nextOnline,
+                    isOnlineUpdatedAt: nowMs,
+                    lastSeen: nowMs,
+                    server: getActiveAccountServer()
+                }).catch(() => {});
                 await syncAccountTelemetryToAdmin(true);
             } catch (err) {
                 appState.userData.isOnline = prevOnline;
@@ -16911,6 +18042,8 @@
                 showDialog('Transaksi Tidak Ditemukan', 'Transaksi ini sudah selesai atau tidak lagi aktif.', 'info');
                 return;
             }
+            stopContinuousRing();
+            clearNativeOrderNotificationSafe(order.trxId);
             activeMerchantDrawerTrxId = order.trxId;
             renderMerchantTransactionDrawer(order);
             const drawerModal = document.getElementById('modal-merchant-order-drawer');
@@ -17094,7 +18227,12 @@
 
             setupMerchantPopupSwipe(order);
             openModal('modal-merchant-order-popup');
-            if (!prepared && !fromNotif) startContinuousRing();
+            if (fromNotif) {
+                stopContinuousRing();
+                clearNativeOrderNotificationSafe(order.trxId);
+            } else if (!prepared) {
+                startContinuousRing();
+            }
         };
 
         function setupMerchantSwipeControl(ids, order, source) {
@@ -17208,6 +18346,7 @@
                 // Stage 2: Serahkan ke Kurir -> potong saldo merchant Rp 1.500 & ubah ke courier_delivering
                 const nowMs = Date.now();
                 await ensureFirebaseAuth();
+                let finalMerchBal = Math.max(0, Number(appState.userData.balance || 0) - 1500);
                 await db.runTransaction(async (tx) => {
                     const oRef = getPublicDoc('orders', order.trxId);
                     const mRef = getPublicDoc('merchants', appState.userData.id);
@@ -17217,6 +18356,7 @@
                     if (oData.foodStatus === 'courier_delivering') return;
                     const curBal = Number(mSnap.exists ? (mSnap.data()?.balance || 0) : (appState.userData.balance || 0));
                     const nextBal = Math.max(0, curBal - 1500);
+                    finalMerchBal = nextBal;
                     tx.set(oRef, {
                         foodStatus: 'courier_delivering',
                         merchantHandedOverAt: nowMs,
@@ -17227,6 +18367,17 @@
                         ...(nextBal < 1500 ? { isOnline: false } : {})
                     }, { merge: true });
                 });
+                rtdbMirrorOrder({
+                    ...order,
+                    trxId: order.trxId,
+                    foodStatus: 'courier_delivering',
+                    merchantHandedOverAt: nowMs,
+                    merchantFeeDeducted: 1500
+                }).catch(() => {});
+                rtdbPatchUserFields('merchants', appState.userData.id, {
+                    balance: finalMerchBal,
+                    ...(finalMerchBal < 1500 ? { isOnline: false } : {})
+                }).catch(() => {});
 
                 closeModal('modal-merchant-order-popup');
                 activeMerchantPopupOrder = null;
@@ -17246,48 +18397,57 @@
             }
         }
 
+        const seenMerchantVerifiedTrx = new Set();
+
+        function handleMerchantOrdersUpdate(rawList, isInitialSnap = false) {
+            const list = [];
+            (Array.isArray(rawList) ? rawList : []).forEach((raw) => {
+                if (!raw) return;
+                // Isolasi penuh: Merchant tidak boleh menerima hitungan ongkir maupun biaya aplikasi di UI Merchant
+                const sanitized = { ...raw, trxId: raw.trxId || raw.id };
+                delete sanitized.shippingFee;
+                delete sanitized.appFee;
+                delete sanitized.totalBuyerPay;
+                list.push(sanitized);
+
+                if (sanitized.foodStatus === 'admin_approved_preparing' && !['cancelled', 'completed'].includes(sanitized.status) && !sanitized.merchantPreparedAt) {
+                    const key = `${sanitized.trxId}_${sanitized.adminVerifiedAt || 0}`;
+                    if (!seenMerchantVerifiedTrx.has(key)) {
+                        seenMerchantVerifiedTrx.add(key);
+                        const popupHidden = document.getElementById('modal-merchant-order-popup')?.classList.contains('hidden') !== false;
+                        if (!isInitialSnap || popupHidden) {
+                            startContinuousRing();
+                            sendAndroidSystemNotification(
+                                'Pesanan Food Baru Terverifikasi!',
+                                `${sanitized.paxName || 'Pembeli'} • Subtotal Rp ${formatRupiah(sanitized.foodSubtotal || 0)}`,
+                                `merch-order-${sanitized.trxId}`,
+                                true,
+                                sanitized
+                            );
+                            openMerchantOrderPopup(sanitized, false);
+                        }
+                    }
+                }
+            });
+            list.sort((a, b) => (Number(b.createdAt || 0) - Number(a.createdAt || 0)));
+            merchantActiveOrdersCache = list;
+            renderMerchantActiveOrders();
+        }
+
         function listenMerchantOrders() {
             if (unsubMerchantOrders) { unsubMerchantOrders(); unsubMerchantOrders = null; }
             if (!db || !appState.userData?.id) return;
             isInitialMerchantOrderSync = true;
-            const seenVerifiedTrx = new Set();
             unsubMerchantOrders = getPublicCol('orders').where('merchantId', '==', appState.userData.id).onSnapshot((snap) => {
-                const list = [];
+                const rawRows = [];
                 if (snap) {
                     snap.forEach((docSnap) => {
                         const raw = docSnap.data();
-                        if (!raw) return;
-                        // Isolasi penuh: Merchant tidak boleh menerima hitungan ongkir maupun biaya aplikasi di UI Merchant
-                        const sanitized = { ...raw, trxId: raw.trxId || docSnap.id };
-                        delete sanitized.shippingFee;
-                        delete sanitized.appFee;
-                        delete sanitized.totalBuyerPay;
-                        list.push(sanitized);
-
-                        if (sanitized.foodStatus === 'admin_approved_preparing' && !['cancelled', 'completed'].includes(sanitized.status) && !sanitized.merchantPreparedAt) {
-                            const key = `${sanitized.trxId}_${sanitized.adminVerifiedAt || 0}`;
-                            if (!seenVerifiedTrx.has(key)) {
-                                seenVerifiedTrx.add(key);
-                                const popupHidden = document.getElementById('modal-merchant-order-popup')?.classList.contains('hidden') !== false;
-                                if (!isInitialMerchantOrderSync || popupHidden) {
-                                    startContinuousRing();
-                                    sendAndroidSystemNotification(
-                                        'Pesanan Food Baru Terverifikasi!',
-                                        `${sanitized.paxName || 'Pembeli'} • Subtotal Rp ${formatRupiah(sanitized.foodSubtotal || 0)}`,
-                                        `merch-order-${sanitized.trxId}`,
-                                        true,
-                                        sanitized
-                                    );
-                                    openMerchantOrderPopup(sanitized, false);
-                                }
-                            }
-                        }
+                        if (raw) rawRows.push({ ...raw, trxId: raw.trxId || docSnap.id });
                     });
                 }
+                handleMerchantOrdersUpdate(rawRows, isInitialMerchantOrderSync);
                 isInitialMerchantOrderSync = false;
-                list.sort((a, b) => (Number(b.createdAt || 0) - Number(a.createdAt || 0)));
-                merchantActiveOrdersCache = list;
-                renderMerchantActiveOrders();
             }, () => {});
         }
 

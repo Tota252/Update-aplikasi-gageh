@@ -338,6 +338,7 @@ object FcmTokenManager {
             val fm = FirebaseMessaging.getInstance()
             fm.unsubscribeFromTopic(TOPIC_DRIVERS)
             fm.unsubscribeFromTopic(TOPIC_PASSENGERS)
+            fm.unsubscribeFromTopic(TOPIC_MERCHANTS)
         }
     }
 
@@ -646,7 +647,7 @@ class GagehFirebaseMessagingService : FirebaseMessagingService() {
                 typeLower == "broadcast" || typeLower == "admin" -> "fcm-broadcast-$nowMs"
                 typeLower == "food_merchant_order" || typeLower == "merchant_order" ->
                     "merch-order-${trxId.ifBlank { nowMs.toString() }}"
-                typeLower == "order_incoming" || typeLower == "incoming_order" || typeLower == "food_incoming" ->
+                typeLower == "order_new" || typeLower == "order_incoming" || typeLower == "incoming_order" || typeLower == "food_incoming" ->
                     "inc-${trxId.ifBlank { nowMs.toString() }}"
                 typeLower.contains("order") -> "fcm-order-${trxId.ifBlank { nowMs.toString() }}-$typeLower-$nowMs"
                 else -> "fcm-info-$nowMs"

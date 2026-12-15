@@ -27,11 +27,29 @@ object BackgroundFirestorePoller {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private val pollMutex = Mutex()
 
+    private val RTDB_CANDIDATE_URLS = listOf(
+        "https://gageh-surian-default-rtdb.asia-southeast1.firebasedatabase.app",
+        "https://gageh-surian-default-rtdb.firebaseio.com",
+        "https://gageh-surian.firebaseio.com"
+    )
+
     private data class FetchDocResult(
         val doc: JSONObject? = null,
         val httpCode: Int = 0,
         val error: String = ""
     )
+
+    private data class RtdbReadResult(
+        val data: Any? = null,
+        val dbAvailable: Boolean = false,
+        val httpCode: Int = 0
+    )
+
+    @Volatile
+    private var rtdbDiscoveryCooldownUntilMs: Long = 0L
+
+    @Volatile
+    private var lastWorkingRtdbUrl: String = ""
 
     @Volatile
     private var lastAuthError: String = ""
@@ -137,12 +155,25 @@ object BackgroundFirestorePoller {
 
         val appCtx = context.applicationContext
         val authToken = getOrFetchAnonymousToken(appCtx)
+        val nowMs = System.currentTimeMillis()
+
+        // Mirror token into RTDB so partner devices / reads always get fresh token without Firestore reads
+        patchRtdbNode(
+            appCtx,
+            "rtdb_users/$cleanCol/$cleanId",
+            JSONObject().apply {
+                put("fcmToken", cleanToken)
+                put("fcmTokenUpdatedAt", nowMs)
+            },
+            authToken
+        )
+
         val url = "$FIRESTORE_BASE/$cleanCol/$cleanId" +
             "?updateMask.fieldPaths=fcmToken&updateMask.fieldPaths=fcmTokenUpdatedAt"
         val body = JSONObject().apply {
             put("fields", JSONObject().apply {
                 put("fcmToken", JSONObject().put("stringValue", cleanToken))
-                put("fcmTokenUpdatedAt", JSONObject().put("integerValue", System.currentTimeMillis().toString()))
+                put("fcmTokenUpdatedAt", JSONObject().put("integerValue", nowMs.toString()))
             })
         }.toString()
         var currentToken = authToken
@@ -180,9 +211,8 @@ object BackgroundFirestorePoller {
             if (!session.isLoggedIn || SessionPrefs.isAppForeground) return
 
             val nowMs = System.currentTimeMillis()
-            if (nowMs < quotaCooldownUntilMs) return
             val hasActiveOrder = session.activeOrderId.isNotBlank()
-            val minGapMs = if (hasActiveOrder) 10_000L else 25_000L
+            val minGapMs = if (hasActiveOrder) 9_000L else 18_000L
             if ((nowMs - lastPollStartMs) < minGapMs) return
             lastPollStartMs = nowMs
 
@@ -191,10 +221,14 @@ object BackgroundFirestorePoller {
             lastOrderPollNote = ""
 
             val token = getOrFetchAnonymousToken(appCtx)
-            val shouldPollProfile = (nowMs - lastProfilePollMs) >= 180_000L
-            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= 300_000L
-            val shouldPollAppConfig = (nowMs - lastAppConfigPollMs) >= 900_000L
-            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= 300_000L
+            val rtdbBase = resolveRtdbBaseUrl(appCtx, token)
+            val rtdbReady = rtdbBase != null
+            if (!rtdbReady && nowMs < quotaCooldownUntilMs) return
+
+            val shouldPollProfile = (nowMs - lastProfilePollMs) >= if (rtdbReady) 45_000L else 180_000L
+            val shouldPollAdminNotif = (nowMs - lastAdminNotifPollMs) >= if (rtdbReady) 60_000L else 300_000L
+            val shouldPollAppConfig = (nowMs - lastAppConfigPollMs) >= if (rtdbReady) 120_000L else 900_000L
+            val shouldPollTopups = (nowMs - lastDriverTopupPollMs) >= if (rtdbReady) 45_000L else 300_000L
             val roleLower = session.role.trim().lowercase()
 
             val otaForceRequested = coroutineScope {
@@ -248,27 +282,32 @@ object BackgroundFirestorePoller {
                 val latestSession = SessionPrefs.getSession(appCtx)
                 val activeOrderId = latestSession.activeOrderId
                 val activeStatus = latestSession.activeOrderStatus.trim().lowercase()
+
+                // Always poll incoming voice calls across ALL roles (including reactivated orders & merchants)
+                val callUserJob = if (!SessionPrefs.isAppForeground) {
+                    async(Dispatchers.IO) { pollUserIncomingCalls(appCtx, latestSession, token) }
+                } else null
+
                 if (activeOrderId.isNotBlank() && activeStatus != "searching" && !SessionPrefs.isAppForeground) {
                     val c1 = async(Dispatchers.IO) { pollIncomingCall(appCtx, latestSession, activeOrderId, token) }
                     val c2 = async(Dispatchers.IO) { pollIncomingChats(appCtx, latestSession, activeOrderId, token) }
                     c1.await()
                     c2.await()
                 } else {
-                    if (roleLower == "passenger" && !SessionPrefs.isAppForeground) {
-                        pollPassengerIncomingCallsFallback(appCtx, latestSession, token)
-                    }
                     if (activeRingingCallTag.isNotBlank() && activeStatus == "searching") {
                         GagehNotificationEngine.cancelCallNotifications(appCtx, activeRingingCallTrxId)
                         activeRingingCallTag = ""
                         activeRingingCallTrxId = ""
                     }
                 }
+                callUserJob?.await()
                 forceOta
             }
 
             val postPollSession = SessionPrefs.getSession(appCtx)
             val summary = buildString {
                 append(roleLower.ifBlank { "?" })
+                append(if (rtdbReady) "[RTDB]" else "[FS]")
                 if (roleLower == "driver" || roleLower == "merchant") {
                     append(if (postPollSession.isOnline) "(online)" else "(offline)")
                 }
@@ -295,7 +334,7 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollDriverProfile(context: Context, session: BackgroundSession, token: String?) {
-        val doc = fetchDocument(context, "drivers/${session.userId}", token) ?: return
+        val doc = fetchProfileDocRtdbFirst(context, "drivers", session.userId, token) ?: return
         val fields = doc.optJSONObject("fields") ?: return
 
         val statusLower = readString(fields, "status").trim().lowercase()
@@ -398,7 +437,7 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollPassengerProfile(context: Context, session: BackgroundSession, token: String?) {
-        val doc = fetchDocument(context, "passengers/${session.userId}", token) ?: return
+        val doc = fetchProfileDocRtdbFirst(context, "passengers", session.userId, token) ?: return
         val fields = doc.optJSONObject("fields") ?: return
 
         val statusLower = readString(fields, "status").trim().lowercase()
@@ -473,17 +512,17 @@ object BackgroundFirestorePoller {
 
     private fun pollAdminAppUpdateConfig(context: Context, session: BackgroundSession, token: String?): Boolean {
         var otaHintChanged = false
-        fetchDocument(context, "app_config/driver_update", token)
-            ?.optJSONObject("fields")
-            ?.let { cfgFields ->
-                checkAppUpdateFields(context, session, cfgFields, "app_config")
-                if (extractOtaHint(context, cfgFields)) otaHintChanged = true
-            }
-        fetchDocument(context, "app_config/web_ota", token)
-            ?.optJSONObject("fields")
-            ?.let { otaFields ->
-                if (extractOtaHint(context, otaFields)) otaHintChanged = true
-            }
+        val rtdbCfg = readRtdbAsFirestoreDoc(context, "rtdb_app_config/driver_update", "driver_update", token)
+        val driverUpdateDoc = rtdbCfg ?: fetchDocument(context, "app_config/driver_update", token)
+        driverUpdateDoc?.optJSONObject("fields")?.let { cfgFields ->
+            checkAppUpdateFields(context, session, cfgFields, "app_config")
+            if (extractOtaHint(context, cfgFields)) otaHintChanged = true
+        }
+        val rtdbOta = readRtdbAsFirestoreDoc(context, "rtdb_app_config/web_ota", "web_ota", token)
+        val otaDoc = rtdbOta ?: fetchDocument(context, "app_config/web_ota", token)
+        otaDoc?.optJSONObject("fields")?.let { otaFields ->
+            if (extractOtaHint(context, otaFields)) otaHintChanged = true
+        }
         return otaHintChanged
     }
 
@@ -580,7 +619,8 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollAdminStatusNotifications(context: Context, session: BackgroundSession, token: String?) {
-        val docs = runSingleFieldBooleanQuery(context, "status_notifications", "active", true, token, limit = 10)
+        val rtdbList = readRtdbMapAsFirestoreDocs(context, "rtdb_status_notifications", token, limit = 15)
+        val docs = rtdbList ?: runSingleFieldBooleanQuery(context, "status_notifications", "active", true, token, limit = 10)
             ?: return
         val nowMs = System.currentTimeMillis()
         for (doc in docs) {
@@ -627,9 +667,11 @@ object BackgroundFirestorePoller {
                 GagehNotificationEngine.notify(context, notifTitle, notifMsg, eventKey, true, payload)
             }
 
-            val deliveredTo = readStringArray(fields, "deliveredTo")
-            if (!deliveredTo.contains(session.userId)) {
-                appendDeliveredReceipt(context, docId, session.userId, token)
+            if (rtdbList == null) {
+                val deliveredTo = readStringArray(fields, "deliveredTo")
+                if (!deliveredTo.contains(session.userId)) {
+                    appendDeliveredReceipt(context, docId, session.userId, token)
+                }
             }
         }
     }
@@ -674,7 +716,8 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollDriverTopups(context: Context, session: BackgroundSession, token: String?) {
-        val docs = runSingleFieldQuery(context, "topups", "driverId", session.userId, token, limit = 10) ?: return
+        val rtdbDocs = readRtdbMapAsFirestoreDocs(context, "rtdb_topups/driver/${session.userId}", token, limit = 15)
+        val docs = rtdbDocs ?: runSingleFieldQuery(context, "topups", "driverId", session.userId, token, limit = 10) ?: return
         for (doc in docs) {
             val fields = doc.optJSONObject("fields") ?: continue
             val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
@@ -726,7 +769,7 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollMerchantProfile(context: Context, session: BackgroundSession, token: String?) {
-        val doc = fetchDocument(context, "merchants/${session.userId}", token) ?: return
+        val doc = fetchProfileDocRtdbFirst(context, "merchants", session.userId, token) ?: return
         val fields = doc.optJSONObject("fields") ?: return
 
         val statusLower = readString(fields, "status").trim().lowercase()
@@ -821,7 +864,9 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollMerchantTopups(context: Context, session: BackgroundSession, token: String?) {
-        val docs = runSingleFieldQuery(context, "topups", "merchantId", session.userId, token, limit = 10)
+        val rtdbDocs = readRtdbMapAsFirestoreDocs(context, "rtdb_topups/merchant/${session.userId}", token, limit = 15)
+        val docs = rtdbDocs
+            ?: runSingleFieldQuery(context, "topups", "merchantId", session.userId, token, limit = 10)
             ?: runSingleFieldQuery(context, "topups", "driverId", session.userId, token, limit = 10)
             ?: return
         for (doc in docs) {
@@ -881,7 +926,7 @@ object BackgroundFirestorePoller {
 
         val currentTrackedId = session.activeOrderId
         if (currentTrackedId.isNotBlank()) {
-            val activeRes = fetchDocumentWithStatus(context, "orders/$currentTrackedId", token)
+            val activeRes = fetchOrderDocWithStatusRtdbFirst(context, currentTrackedId, token)
             if (activeRes.httpCode == 404) {
                 GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$currentTrackedId")
             } else {
@@ -902,6 +947,67 @@ object BackgroundFirestorePoller {
         }
 
         val nowMs = System.currentTimeMillis()
+        val rtdbMerchOrders = readRtdbMapAsFirestoreDocs(context, "rtdb_orders_by_merchant/${session.userId}", token, limit = 20)
+        if (rtdbMerchOrders != null) {
+            for (doc in rtdbMerchOrders) {
+                val fields = doc.optJSONObject("fields") ?: continue
+                val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                if (trxId.isBlank()) continue
+                val status = readString(fields, "status")
+                val foodStatus = readString(fields, "foodStatus")
+                if (status == "cancelled" || status == "completed" ||
+                    foodStatus == "handed_to_courier" || foodStatus == "courier_delivering" || foodStatus == "arrived" || foodStatus == "completed"
+                ) {
+                    GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                    continue
+                }
+                if (foodStatus == "admin_approved_preparing") {
+                    newVerifiedCount++
+                    activeMerchOrderId = trxId
+                    activeMerchOrderStatus = "accepted"
+                    val reactivatedAt = readLong(fields, "reactivatedByAdminAt", 0L)
+                    val offerRound = readLong(fields, "offerRound", 0L)
+                    val foodSubtotal = readLong(fields, "foodSubtotal", 0L)
+                    val paxName = readString(fields, "paxName").ifBlank { "Pembeli" }
+                    val notifTag = if (reactivatedAt > 0L || offerRound > 0L) {
+                        "merch-order-$trxId-${maxOf(reactivatedAt, offerRound)}"
+                    } else {
+                        "merch-order-$trxId"
+                    }
+                    if (SessionPrefs.markEventSeen(context, notifTag) && !SessionPrefs.isAppForeground) {
+                        val merchPayload = JSONObject().apply {
+                            put("trxId", trxId)
+                            put("serviceType", "Food")
+                            put("merchantId", session.userId)
+                            put("foodSubtotal", foodSubtotal)
+                            put("foodStatus", foodStatus)
+                            put("paxName", paxName)
+                            put("reactivatedByAdminAt", reactivatedAt)
+                        }.toString()
+                        GagehNotificationEngine.notify(
+                            context,
+                            if (reactivatedAt > 0L) "Pesanan Food Diaktifkan Admin! Rp ${formatRupiah(foodSubtotal)}"
+                            else "Pesanan Food Masuk! Rp ${formatRupiah(foodSubtotal)}",
+                            "Pembayaran $paxName (TRX: $trxId) siap diproses. Ketuk untuk segera siapkan pesanan!",
+                            notifTag,
+                            true,
+                            merchPayload,
+                            type = "food_merchant_order"
+                        )
+                    }
+                } else if (foodStatus == "merchant_preparing") {
+                    GagehNotificationEngine.cancelOrderNotification(context, "merch-order-$trxId")
+                    if (activeMerchOrderId.isBlank()) {
+                        activeMerchOrderId = trxId
+                        activeMerchOrderStatus = "accepted"
+                    }
+                }
+            }
+            SessionPrefs.updateTrackedOrder(context, activeMerchOrderId, activeMerchOrderStatus)
+            lastOrderPollNote = "merch_rtdb_ready=$newVerifiedCount active=$activeMerchOrderId"
+            return
+        }
+
         val merchScanIntervalMs = if (currentTrackedId.isBlank()) 40_000L else 60_000L
         val shouldScanReadyMerch = (nowMs - lastMerchantReadyScanMs >= merchScanIntervalMs)
         val readyDocs = if ((session.isOnline || currentTrackedId.isNotBlank()) && shouldScanReadyMerch) {
@@ -1021,7 +1127,7 @@ object BackgroundFirestorePoller {
         }
         var currentActiveId = session.activeOrderId
         if (currentActiveId.isNotBlank()) {
-            val activeRes = fetchDocumentWithStatus(context, "orders/$currentActiveId", token)
+            val activeRes = fetchOrderDocWithStatusRtdbFirst(context, currentActiveId, token)
             if (activeRes.httpCode == 404) {
                 SessionPrefs.updateTrackedOrder(context, "", "")
                 currentActiveId = ""
@@ -1052,33 +1158,53 @@ object BackgroundFirestorePoller {
                 }
             }
         } else {
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastDriverRecoveryPollMs >= 360_000L) {
-                lastDriverRecoveryPollMs = nowMs
-                val myDocs = runSingleFieldQuery(context, "orders", "driverId", session.userId, token, limit = 50)
-                if (myDocs != null) {
-                    for (doc in myDocs) {
-                        val fields = doc.optJSONObject("fields") ?: continue
-                        val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
-                        val status = readString(fields, "status")
-                        if (status == "accepted" || status == "arrived") {
-                            SessionPrefs.updateTrackedOrder(context, trxId, status)
-                            currentActiveId = trxId
-                            break
-                        } else if (status == "cancelled") {
-                            val cancelledAt = readLong(fields, "cancelledAt", 0L)
-                            if (cancelledAt > 0L && cancelledAt >= fgExitMs - 10_000L) {
-                                val eventKey = "drv-cancel-$trxId"
-                                if (SessionPrefs.markEventSeen(context, eventKey) && !SessionPrefs.isAppForeground) {
-                                    GagehNotificationEngine.notify(
-                                        context,
-                                        "Orderan Dibatalkan",
-                                        "Pesanan aktif Anda ($trxId) telah dibatalkan.",
-                                        eventKey,
-                                        true,
-                                        buildOrderJson(fields, trxId)
-                                    )
-                                }
+            val rtdbMyDocs = readRtdbMapAsFirestoreDocs(context, "rtdb_orders_by_driver/${session.userId}", token, limit = 25)
+            val myDocs = if (rtdbMyDocs != null) {
+                rtdbMyDocs
+            } else {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastDriverRecoveryPollMs >= 360_000L) {
+                    lastDriverRecoveryPollMs = nowMs
+                    runSingleFieldQuery(context, "orders", "driverId", session.userId, token, limit = 50)
+                } else null
+            }
+            if (myDocs != null) {
+                for (doc in myDocs) {
+                    val fields = doc.optJSONObject("fields") ?: continue
+                    val trxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                    val status = readString(fields, "status")
+                    if (status == "accepted" || status == "arrived") {
+                        SessionPrefs.updateTrackedOrder(context, trxId, status)
+                        currentActiveId = trxId
+                        val reactivatedAt = readLong(fields, "reactivatedByAdminAt", 0L)
+                        if (reactivatedAt > 0L) {
+                            val reactKey = "drv-reactivated-$trxId-$reactivatedAt"
+                            if (SessionPrefs.markEventSeen(context, reactKey) && !SessionPrefs.isAppForeground) {
+                                GagehNotificationEngine.notify(
+                                    context,
+                                    "Orderan Diaktifkan Kembali Admin",
+                                    "Pesanan $trxId aktif kembali. Ketuk untuk membuka orderan & berkomunikasi.",
+                                    reactKey,
+                                    true,
+                                    buildOrderJson(fields, trxId),
+                                    type = "order_reactivated"
+                                )
+                            }
+                        }
+                        break
+                    } else if (status == "cancelled") {
+                        val cancelledAt = readLong(fields, "cancelledAt", 0L)
+                        if (cancelledAt > 0L && cancelledAt >= fgExitMs - 10_000L) {
+                            val eventKey = "drv-cancel-$trxId"
+                            if (SessionPrefs.markEventSeen(context, eventKey) && !SessionPrefs.isAppForeground) {
+                                GagehNotificationEngine.notify(
+                                    context,
+                                    "Orderan Dibatalkan",
+                                    "Pesanan aktif Anda ($trxId) telah dibatalkan.",
+                                    eventKey,
+                                    true,
+                                    buildOrderJson(fields, trxId)
+                                )
                             }
                         }
                     }
@@ -1095,7 +1221,8 @@ object BackgroundFirestorePoller {
                 lastOrderPollNote = "offline_skip"
                 return
             }
-            val searchingDocs = runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 5)
+            val rtdbSearching = readRtdbMapAsFirestoreDocs(context, "rtdb_orders_by_target/${session.userId}", token, limit = 10)
+            val searchingDocs = rtdbSearching ?: runSingleFieldQuery(context, "orders", "targetDriverId", session.userId, token, limit = 5)
             if (searchingDocs == null) {
                 lastOrderPollNote = "query_failed"
                 return
@@ -1147,13 +1274,20 @@ object BackgroundFirestorePoller {
     private fun pollPassengerActiveOrder(context: Context, session: BackgroundSession, token: String?) {
         var trxId = session.activeOrderId
         if (trxId.isBlank()) {
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastPassengerRecoveryPollMs < 600_000L) return
-            lastPassengerRecoveryPollMs = nowMs
-            val paxOrders = runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 10) ?: return
+            val rtdbPaxOrders = readRtdbMapAsFirestoreDocs(context, "rtdb_orders_by_pax/${session.userId}", token, limit = 15)
+            val paxOrders = if (rtdbPaxOrders != null) {
+                rtdbPaxOrders
+            } else {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastPassengerRecoveryPollMs < 600_000L) return
+                lastPassengerRecoveryPollMs = nowMs
+                runSingleFieldQuery(context, "orders", "paxId", session.userId, token, limit = 10)
+            } ?: return
+
             var bestActiveTrx = ""
             var bestActiveStatus = ""
             var bestActiveTs = -1L
+            var bestFields: JSONObject? = null
             for (d in paxOrders) {
                 val f = d.optJSONObject("fields") ?: continue
                 val st = readString(f, "status")
@@ -1168,19 +1302,35 @@ object BackgroundFirestorePoller {
                         bestActiveTrx = candidateId
                         bestActiveStatus = st
                         bestActiveTs = ts
+                        bestFields = f
                     }
                 }
             }
             if (bestActiveTrx.isNotBlank()) {
                 trxId = bestActiveTrx
                 SessionPrefs.updateTrackedOrder(context, bestActiveTrx, bestActiveStatus)
+                val reactivatedAt = bestFields?.let { readLong(it, "reactivatedByAdminAt", 0L) } ?: 0L
+                if (reactivatedAt > 0L && bestFields != null) {
+                    val key = "pax-reactivated-$bestActiveTrx-$reactivatedAt"
+                    if (SessionPrefs.markEventSeen(context, key) && !SessionPrefs.isAppForeground) {
+                        GagehNotificationEngine.notify(
+                            context,
+                            "Pesanan Diaktifkan Kembali Admin",
+                            "Orderan $bestActiveTrx kembali aktif. Ketuk untuk melihat status & panggilan.",
+                            key,
+                            true,
+                            buildOrderJson(bestFields, bestActiveTrx),
+                            type = "order_reactivated"
+                        )
+                    }
+                }
             }
             if (trxId.isBlank()) {
                 lastOrderPollNote = "no_active_order"
                 return
             }
         }
-        val res = fetchDocumentWithStatus(context, "orders/$trxId", token)
+        val res = fetchOrderDocWithStatusRtdbFirst(context, trxId, token)
         if (res.httpCode == 404) {
             SessionPrefs.updateTrackedOrder(context, "", "")
             lastOrderPollNote = "active_404_cleared"
@@ -1200,11 +1350,13 @@ object BackgroundFirestorePoller {
                 val candidates = readStringArray(fields, "candidateDrivers")
                 val currentIdx = readLong(fields, "currentDriverIndex", 0L).toInt()
                 val nextIdx = currentIdx + 1
+                val prevTargetDriver = readString(fields, "targetDriverId")
                 if (nextIdx < candidates.size) {
+                    val nextTarget = candidates[nextIdx]
                     val patchBody = JSONObject().apply {
                         put("fields", JSONObject().apply {
                             put("currentDriverIndex", JSONObject().put("integerValue", nextIdx.toString()))
-                            put("targetDriverId", JSONObject().put("stringValue", candidates[nextIdx]))
+                            put("targetDriverId", JSONObject().put("stringValue", nextTarget))
                             put("offerSentAt", JSONObject().put("integerValue", nowMs.toString()))
                         })
                     }.toString()
@@ -1214,6 +1366,23 @@ object BackgroundFirestorePoller {
                         patchBody,
                         token
                     )
+                    val rtdbPatch = JSONObject().apply {
+                        put("currentDriverIndex", nextIdx)
+                        put("targetDriverId", nextTarget)
+                        put("offerSentAt", nowMs)
+                    }
+                    patchRtdbNode(context, "rtdb_orders/$trxId", rtdbPatch, token)
+                    patchRtdbNode(context, "rtdb_orders_by_pax/${session.userId}/$trxId", rtdbPatch, token)
+                    if (prevTargetDriver.isNotBlank() && prevTargetDriver != nextTarget) {
+                        deleteRtdbNode(context, "rtdb_orders_by_target/$prevTargetDriver/$trxId", token)
+                    }
+                    val plainOrder = firestoreFieldsToPlainJson(fields).apply {
+                        put("trxId", trxId)
+                        put("currentDriverIndex", nextIdx)
+                        put("targetDriverId", nextTarget)
+                        put("offerSentAt", nowMs)
+                    }
+                    patchRtdbNode(context, "rtdb_orders_by_target/$nextTarget/$trxId", plainOrder, token)
                 } else {
                     val patchBody = JSONObject().apply {
                         put("fields", JSONObject().apply {
@@ -1227,6 +1396,15 @@ object BackgroundFirestorePoller {
                         patchBody,
                         token
                     )
+                    val rtdbNoDrv = JSONObject().apply {
+                        put("status", "no_driver")
+                        put("targetDriverId", JSONObject.NULL)
+                    }
+                    patchRtdbNode(context, "rtdb_orders/$trxId", rtdbNoDrv, token)
+                    patchRtdbNode(context, "rtdb_orders_by_pax/${session.userId}/$trxId", rtdbNoDrv, token)
+                    if (prevTargetDriver.isNotBlank()) {
+                        deleteRtdbNode(context, "rtdb_orders_by_target/$prevTargetDriver/$trxId", token)
+                    }
                     if (patched != null) {
                         SessionPrefs.updateTrackedOrder(context, "", "")
                         val key = "pax-nodrv-$trxId"
@@ -1315,9 +1493,37 @@ object BackgroundFirestorePoller {
         }
     }
 
-    private fun pollPassengerIncomingCallsFallback(context: Context, session: BackgroundSession, token: String?) {
+    private fun pollUserIncomingCalls(context: Context, session: BackgroundSession, token: String?) {
+        val rtdbUserCalls = readRtdbMapAsFirestoreDocs(context, "rtdb_calls_by_user/${session.userId}", token, limit = 10)
+        if (rtdbUserCalls != null) {
+            var foundRinging = false
+            for (doc in rtdbUserCalls) {
+                val fields = doc.optJSONObject("fields") ?: continue
+                val status = readString(fields, "status")
+                if (status == "ringing") {
+                    val callTrxId = readString(fields, "trxId").ifBlank { docNameId(doc) }
+                    if (callTrxId.isNotBlank()) {
+                        foundRinging = true
+                        if (session.activeOrderId != callTrxId) {
+                            SessionPrefs.updateTrackedOrder(context, callTrxId, "accepted")
+                        }
+                        handleRingingCallFields(context, session, callTrxId, fields)
+                        break
+                    }
+                }
+            }
+            if (!foundRinging && activeRingingCallTrxId.isNotBlank() && session.activeOrderId.isBlank()) {
+                GagehNotificationEngine.cancelCallNotifications(context, activeRingingCallTrxId)
+                activeRingingCallTag = ""
+                activeRingingCallTrxId = ""
+            }
+            return
+        }
+
+        // Fallback to Firestore if RTDB not active yet (throttled)
+        if (session.role.trim().lowercase() != "passenger" && session.activeOrderId.isNotBlank()) return
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastPassengerCallFallbackPollMs < 240_000L) return
+        if (nowMs - lastPassengerCallFallbackPollMs < 120_000L) return
         lastPassengerCallFallbackPollMs = nowMs
         val callDocs = runSingleFieldQuery(context, "calls", "receiverId", session.userId, token, limit = 5) ?: return
         var foundRinging = false
@@ -1342,7 +1548,12 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollIncomingCall(context: Context, session: BackgroundSession, trxId: String, token: String?) {
-        val doc = fetchDocument(context, "calls/$trxId", token)
+        val rtdbRes = fetchRtdbNode(context, "rtdb_calls/$trxId", token)
+        val doc = if (rtdbRes.dbAvailable) {
+            (rtdbRes.data as? JSONObject)?.let { rtdbObjectToFirestoreDoc(trxId, it) }
+        } else {
+            fetchDocument(context, "calls/$trxId", token)
+        }
         val fields = doc?.optJSONObject("fields")
         if (fields == null) {
             if (activeRingingCallTrxId == trxId) {
@@ -1401,7 +1612,9 @@ object BackgroundFirestorePoller {
     }
 
     private fun pollIncomingChats(context: Context, session: BackgroundSession, trxId: String, token: String?) {
-        val docs = queryRecentMessages(context, trxId, token)
+        val rtdbMsgs = readRtdbMapAsFirestoreDocs(context, "rtdb_order_messages/$trxId", token, limit = 15)
+        val docs = rtdbMsgs
+            ?: queryRecentMessages(context, trxId, token)
             ?: listSubcollection(context, "orders/$trxId/messages", token, pageSize = 10)
             ?: return
         val isFirstBaseline = !baselinedChatOrders.contains(trxId)
@@ -1446,6 +1659,270 @@ object BackgroundFirestorePoller {
             }
         }
         baselinedChatOrders.add(trxId)
+    }
+
+    // ------------------------------------------------------------------------
+    // RTDB FIRST READ / WRITE / ADAPTATION LAYER
+    // ------------------------------------------------------------------------
+
+    private fun resolveRtdbBaseUrl(context: Context, token: String?): String? {
+        val cached = SessionPrefs.getRtdbBaseUrl(context).ifBlank { lastWorkingRtdbUrl }
+        if (cached.startsWith("https://")) {
+            lastWorkingRtdbUrl = cached
+            return cached
+        }
+        val now = System.currentTimeMillis()
+        if (now < rtdbDiscoveryCooldownUntilMs) return null
+
+        for (candidate in RTDB_CANDIDATE_URLS) {
+            val res = executeRtdbRawGet(context, "$candidate/rtdb_app_config.json?shallow=true", token)
+            if (res.dbAvailable) {
+                lastWorkingRtdbUrl = candidate
+                SessionPrefs.setRtdbBaseUrl(context, candidate)
+                return candidate
+            }
+        }
+        rtdbDiscoveryCooldownUntilMs = now + 120_000L
+        return null
+    }
+
+    private fun fetchRtdbNode(context: Context, path: String, token: String?): RtdbReadResult {
+        val base = resolveRtdbBaseUrl(context, token) ?: return RtdbReadResult(null, false, 0)
+        val cleanPath = path.trim().trimStart('/')
+        val res = executeRtdbRawGet(context, "$base/$cleanPath.json", token)
+        if (!res.dbAvailable && res.httpCode == 404) {
+            lastWorkingRtdbUrl = ""
+            rtdbDiscoveryCooldownUntilMs = System.currentTimeMillis() + 120_000L
+        }
+        return res
+    }
+
+    private fun executeRtdbRawGet(context: Context, rawUrl: String, initialToken: String?): RtdbReadResult {
+        var token = initialToken
+        for (attempt in 0..1) {
+            val sep = if (rawUrl.contains("?")) "&" else "?"
+            val finalUrl = if (!token.isNullOrBlank()) "$rawUrl${sep}auth=$token" else rawUrl
+            val req = Request.Builder().url(finalUrl).get().build()
+            val outcome = try {
+                httpClient.newCall(req).execute().use { resp ->
+                    if ((resp.code == 401 || resp.code == 403) && attempt == 0) {
+                        token = null
+                        return@use RtdbReadResult("__RETRY_NO_AUTH__", true, resp.code)
+                    }
+                    if (resp.code == 404) {
+                        return@use RtdbReadResult(null, false, 404)
+                    }
+                    if (!resp.isSuccessful) {
+                        return@use RtdbReadResult(null, resp.code < 500, resp.code)
+                    }
+                    val txt = resp.body?.string()?.trim().orEmpty()
+                    if (txt.isBlank() || txt == "null") {
+                        return@use RtdbReadResult(null, true, resp.code)
+                    }
+                    val parsed: Any? = when {
+                        txt.startsWith("{") -> runCatching { JSONObject(txt) }.getOrNull()
+                        txt.startsWith("[") -> runCatching { JSONArray(txt) }.getOrNull()
+                        else -> txt
+                    }
+                    RtdbReadResult(parsed, true, resp.code)
+                }
+            } catch (_: Exception) {
+                RtdbReadResult(null, false, -1)
+            }
+            if (outcome.data != "__RETRY_NO_AUTH__") return outcome
+        }
+        return RtdbReadResult(null, false, 401)
+    }
+
+    private fun patchRtdbNode(context: Context, path: String, data: JSONObject, initialToken: String?): Boolean {
+        val base = resolveRtdbBaseUrl(context, initialToken) ?: return false
+        val cleanPath = path.trim().trimStart('/')
+        var token = initialToken
+        for (attempt in 0..1) {
+            val url = if (!token.isNullOrBlank()) "$base/$cleanPath.json?auth=$token" else "$base/$cleanPath.json"
+            val req = Request.Builder().url(url).patch(data.toString().toRequestBody(JSON_MEDIA)).build()
+            val ok = try {
+                httpClient.newCall(req).execute().use { resp ->
+                    if ((resp.code == 401 || resp.code == 403) && attempt == 0) {
+                        token = null
+                        null
+                    } else {
+                        resp.isSuccessful
+                    }
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (ok != null) return ok
+        }
+        return false
+    }
+
+    private fun deleteRtdbNode(context: Context, path: String, initialToken: String?): Boolean {
+        val base = resolveRtdbBaseUrl(context, initialToken) ?: return false
+        val cleanPath = path.trim().trimStart('/')
+        val url = if (!initialToken.isNullOrBlank()) "$base/$cleanPath.json?auth=$initialToken" else "$base/$cleanPath.json"
+        return runCatching {
+            val req = Request.Builder().url(url).delete().build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    private fun readRtdbAsFirestoreDoc(
+        context: Context,
+        rtdbPath: String,
+        docId: String,
+        token: String?
+    ): JSONObject? {
+        val res = fetchRtdbNode(context, rtdbPath, token)
+        if (!res.dbAvailable) return null
+        val obj = res.data as? JSONObject ?: return null
+        return rtdbObjectToFirestoreDoc(docId, obj)
+    }
+
+    private fun readRtdbMapAsFirestoreDocs(
+        context: Context,
+        rtdbPath: String,
+        token: String?,
+        limit: Int = 25
+    ): List<JSONObject>? {
+        val res = fetchRtdbNode(context, rtdbPath, token)
+        if (!res.dbAvailable) return null
+        val mapObj = res.data as? JSONObject ?: return emptyList()
+        val list = mutableListOf<JSONObject>()
+        val keys = mapObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val itemObj = mapObj.optJSONObject(k) ?: continue
+            list.add(rtdbObjectToFirestoreDoc(k, itemObj))
+            if (limit > 0 && list.size >= limit) break
+        }
+        return list
+    }
+
+    private fun fetchProfileDocRtdbFirst(
+        context: Context,
+        collection: String,
+        userId: String,
+        token: String?
+    ): JSONObject? {
+        val rtdbRes = fetchRtdbNode(context, "rtdb_users/$collection/$userId", token)
+        val obj = rtdbRes.data as? JSONObject
+        if (rtdbRes.dbAvailable && obj != null) {
+            return rtdbObjectToFirestoreDoc(userId, obj)
+        }
+        val fsDoc = fetchDocument(context, "$collection/$userId", token) ?: return null
+        if (rtdbRes.dbAvailable) {
+            fsDoc.optJSONObject("fields")?.let { fields ->
+                val plain = firestoreFieldsToPlainJson(fields).apply { put("id", userId) }
+                patchRtdbNode(context, "rtdb_users/$collection/$userId", plain, token)
+            }
+        }
+        return fsDoc
+    }
+
+    private fun fetchOrderDocWithStatusRtdbFirst(
+        context: Context,
+        trxId: String,
+        token: String?
+    ): FetchDocResult {
+        val rtdbRes = fetchRtdbNode(context, "rtdb_orders/$trxId", token)
+        val obj = rtdbRes.data as? JSONObject
+        if (rtdbRes.dbAvailable && obj != null) {
+            return FetchDocResult(doc = rtdbObjectToFirestoreDoc(trxId, obj), httpCode = 200, error = "")
+        }
+        val fsRes = fetchDocumentWithStatus(context, "orders/$trxId", token)
+        if (rtdbRes.dbAvailable && fsRes.doc != null) {
+            fsRes.doc.optJSONObject("fields")?.let { fields ->
+                val plain = firestoreFieldsToPlainJson(fields).apply { put("trxId", trxId) }
+                patchRtdbNode(context, "rtdb_orders/$trxId", plain, token)
+            }
+        }
+        return fsRes
+    }
+
+    private fun rtdbObjectToFirestoreDoc(docId: String, obj: JSONObject): JSONObject {
+        val fields = JSONObject()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.opt(k)
+            fields.put(k, rtdbValueToFirestoreField(v))
+        }
+        return JSONObject().apply {
+            put("name", "projects/$PROJECT_ID/databases/(default)/documents/rtdb/$docId")
+            put("fields", fields)
+        }
+    }
+
+    private fun rtdbValueToFirestoreField(v: Any?): JSONObject {
+        return when (v) {
+            null, JSONObject.NULL -> JSONObject().put("nullValue", JSONObject.NULL)
+            is Boolean -> JSONObject().put("booleanValue", v)
+            is Int -> JSONObject().put("integerValue", v.toString())
+            is Long -> JSONObject().put("integerValue", v.toString())
+            is Double -> {
+                if (v % 1.0 == 0.0 && v >= Long.MIN_VALUE.toDouble() && v <= Long.MAX_VALUE.toDouble()) {
+                    JSONObject().put("integerValue", v.toLong().toString())
+                } else {
+                    JSONObject().put("doubleValue", v)
+                }
+            }
+            is Float -> JSONObject().put("doubleValue", v.toDouble())
+            is JSONArray -> {
+                val values = JSONArray()
+                for (i in 0 until v.length()) {
+                    values.put(rtdbValueToFirestoreField(v.opt(i)))
+                }
+                JSONObject().put("arrayValue", JSONObject().put("values", values))
+            }
+            is JSONObject -> {
+                val subFields = JSONObject()
+                val keys = v.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    subFields.put(k, rtdbValueToFirestoreField(v.opt(k)))
+                }
+                JSONObject().put("mapValue", JSONObject().put("fields", subFields))
+            }
+            else -> JSONObject().put("stringValue", v.toString())
+        }
+    }
+
+    private fun firestoreFieldsToPlainJson(fields: JSONObject): JSONObject {
+        val out = JSONObject()
+        val keys = fields.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val fObj = fields.optJSONObject(k) ?: continue
+            out.put(k, firestoreFieldToPlainValue(fObj))
+        }
+        return out
+    }
+
+    private fun firestoreFieldToPlainValue(fObj: JSONObject): Any {
+        return when {
+            fObj.has("stringValue") -> fObj.optString("stringValue")
+            fObj.has("booleanValue") -> fObj.optBoolean("booleanValue", false)
+            fObj.has("integerValue") -> fObj.optString("integerValue").toLongOrNull() ?: 0L
+            fObj.has("doubleValue") -> fObj.optDouble("doubleValue", 0.0)
+            fObj.has("nullValue") -> JSONObject.NULL
+            fObj.has("arrayValue") -> {
+                val vals = fObj.optJSONObject("arrayValue")?.optJSONArray("values")
+                val arr = JSONArray()
+                if (vals != null) {
+                    for (i in 0 until vals.length()) {
+                        vals.optJSONObject(i)?.let { arr.put(firestoreFieldToPlainValue(it)) }
+                    }
+                }
+                arr
+            }
+            fObj.has("mapValue") -> {
+                val sub = fObj.optJSONObject("mapValue")?.optJSONObject("fields")
+                if (sub != null) firestoreFieldsToPlainJson(sub) else JSONObject()
+            }
+            else -> JSONObject.NULL
+        }
     }
 
     private fun getOrFetchAnonymousToken(context: Context, forceRefresh: Boolean = false): String? {

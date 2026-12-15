@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
@@ -17,6 +18,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+data class OtaProgressEvent(
+    val percent: Int,
+    val stage: String,
+    val detail: String,
+    val done: Boolean = false,
+    val updated: Boolean = false,
+    val error: String = "",
+    val newVersion: String = ""
+)
 
 object OtaWebUpdateManager {
     private const val PREF_NAME = "gageh_web_ota_prefs"
@@ -53,6 +64,9 @@ object OtaWebUpdateManager {
     @Volatile
     private var onUpdateInstalledListener: ((String, String) -> Unit)? = null
 
+    @Volatile
+    private var onProgressListener: ((OtaProgressEvent) -> Unit)? = null
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(7, TimeUnit.SECONDS)
@@ -77,6 +91,25 @@ object OtaWebUpdateManager {
 
     fun setOnUpdateInstalledListener(listener: ((versionLabel: String, sha256: String) -> Unit)?) {
         onUpdateInstalledListener = listener
+    }
+
+    fun setOnProgressListener(listener: ((OtaProgressEvent) -> Unit)?) {
+        onProgressListener = listener
+    }
+
+    private fun emitProgress(
+        callback: ((OtaProgressEvent) -> Unit)?,
+        percent: Int,
+        stage: String,
+        detail: String,
+        done: Boolean = false,
+        updated: Boolean = false,
+        error: String = "",
+        newVersion: String = ""
+    ) {
+        val evt = OtaProgressEvent(percent.coerceIn(0, 100), stage, detail, done, updated, error, newVersion)
+        runCatching { callback?.invoke(evt) }
+        runCatching { onProgressListener?.invoke(evt) }
     }
 
     fun hasPendingReload(context: Context): Boolean {
@@ -193,7 +226,8 @@ object OtaWebUpdateManager {
     suspend fun checkAndApplyUpdateIfDue(
         context: Context,
         force: Boolean = false,
-        checkIntervalMs: Long = DEFAULT_CHECK_INTERVAL_MS
+        checkIntervalMs: Long = DEFAULT_CHECK_INTERVAL_MS,
+        onProgress: ((OtaProgressEvent) -> Unit)? = null
     ): Boolean {
         val appCtx = context.applicationContext
         return otaMutex.withLock {
@@ -205,6 +239,10 @@ object OtaWebUpdateManager {
                 return@withLock false
             }
             p.edit().putLong(KEY_LAST_CHECK_MS, nowMs).apply()
+
+            if (force) {
+                emitProgress(onProgress, 8, "checking", "Memeriksa pembaruan sistem dari server resmi...")
+            }
 
             var htmlUrl = p.getString(KEY_REMOTE_HTML_URL, DEFAULT_GITHUB_HTML_URL)
                 ?.trim().orEmpty().ifBlank { DEFAULT_GITHUB_HTML_URL }
@@ -221,11 +259,25 @@ object OtaWebUpdateManager {
             val hasExplicitRemoteConfig = p.getString(KEY_REMOTE_CONFIG_VERSION, "").orEmpty().isNotBlank() ||
                 p.getLong(KEY_REMOTE_CONFIG_UPDATED_AT, 0L) > 0L
             if (manifestJson == null && !hasExplicitRemoteConfig) {
+                if (force) {
+                    emitProgress(
+                        onProgress, 100, "error",
+                        "Gagal memeriksa pembaruan. Gunakan tombol www.gagehsurian.my.id di bawah.",
+                        done = true, updated = false, error = "manifest_unreachable"
+                    )
+                }
                 return@withLock false
             }
             if (manifestJson != null) {
                 val minNativeCode = manifestJson.optInt("minNativeVersionCode", 0)
                 if (minNativeCode > BuildConfig.VERSION_CODE) {
+                    if (force) {
+                        emitProgress(
+                            onProgress, 100, "native_required",
+                            "Pembaruan membutuhkan APK terbaru dari www.gagehsurian.my.id.",
+                            done = true, updated = false, error = "native_update_required"
+                        )
+                    }
                     return@withLock false
                 }
                 val manifestHtml = manifestJson.optString("htmlUrl").trim()
@@ -257,6 +309,13 @@ object OtaWebUpdateManager {
                 }
             }
 
+            if (force) {
+                emitProgress(
+                    onProgress, 18, "downloading",
+                    "Mengunduh paket pembaruan ${versionLabel.ifBlank { "terbaru" }}..."
+                )
+            }
+
             val bundledSha = p.getString(KEY_BUNDLED_SHA, "").orEmpty()
             val installedSha = if (isLiveBundleReady(appCtx)) {
                 p.getString(KEY_INSTALLED_SHA, "").orEmpty()
@@ -285,29 +344,103 @@ object OtaWebUpdateManager {
             try {
                 httpClient.newCall(reqBuilder.get().build()).execute().use { resp ->
                     if (resp.code == 304) {
+                        if (force) {
+                            emitProgress(
+                                onProgress, 100, "up_to_date",
+                                "Sistem aplikasi sudah versi terbaru (${versionLabel.ifBlank { BuildConfig.VERSION_NAME }}).",
+                                done = true, updated = false, newVersion = versionLabel
+                            )
+                        }
                         return@withLock false
                     }
                     if (!resp.isSuccessful) {
+                        if (force) {
+                            emitProgress(
+                                onProgress, 100, "error",
+                                "Server mengembalikan HTTP ${resp.code}. Buka www.gagehsurian.my.id untuk update manual.",
+                                done = true, updated = false, error = "http_${resp.code}"
+                            )
+                        }
                         return@withLock false
                     }
                     respEtag = resp.header("ETag").orEmpty().trim()
                     respLastMod = resp.header("Last-Modified").orEmpty().trim()
-                    htmlBytes = resp.body?.bytes() ?: return@withLock false
+                    val body = resp.body ?: run {
+                        if (force) {
+                            emitProgress(onProgress, 100, "error", "Data unduhan kosong.", done = true, error = "empty_body")
+                        }
+                        return@withLock false
+                    }
+                    val totalBytes = body.contentLength()
+                    val out = ByteArrayOutputStream(if (totalBytes > 0) totalBytes.toInt().coerceAtMost(2 * 1024 * 1024) else 524_288)
+                    val buffer = ByteArray(16_384)
+                    var downloaded = 0L
+                    var lastEmitPct = 18
+                    body.byteStream().use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            out.write(buffer, 0, read)
+                            downloaded += read
+                            if (force) {
+                                val pct = if (totalBytes > 0L) {
+                                    20 + ((downloaded * 65L) / totalBytes).toInt().coerceIn(0, 65)
+                                } else {
+                                    (20 + (downloaded / 24_000L).toInt()).coerceAtMost(84)
+                                }
+                                if (pct >= lastEmitPct + 5) {
+                                    lastEmitPct = pct
+                                    val kb = downloaded / 1024L
+                                    emitProgress(
+                                        onProgress, pct, "downloading",
+                                        "Mengunduh sistem aplikasi... ${kb} KB"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    htmlBytes = out.toByteArray()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (force) {
+                    emitProgress(
+                        onProgress, 100, "error",
+                        "Koneksi gagal saat mengunduh (${e.message ?: "timeout"}). Coba lagi atau buka www.gagehsurian.my.id.",
+                        done = true, updated = false, error = "network_error"
+                    )
+                }
                 return@withLock false
             }
 
+            if (force) {
+                emitProgress(onProgress, 88, "verifying", "Memverifikasi integritas file pembaruan...")
+            }
+
             if (!isValidAppHtml(htmlBytes)) {
+                if (force) {
+                    emitProgress(
+                        onProgress, 100, "error",
+                        "File pembaruan tidak valid. Coba buka www.gagehsurian.my.id.",
+                        done = true, updated = false, error = "invalid_html"
+                    )
+                }
                 return@withLock false
             }
 
             val newSha = sha256Hex(htmlBytes)
+            val resolvedVerDisplay = versionLabel.ifBlank { p.getString(KEY_INSTALLED_VERSION, BuildConfig.VERSION_NAME).orEmpty() }
             if (newSha == currentActiveSha) {
                 p.edit().apply {
                     if (respEtag.isNotBlank()) putString(KEY_ETAG, respEtag)
                     if (respLastMod.isNotBlank()) putString(KEY_LAST_MODIFIED, respLastMod)
                 }.apply()
+                if (force) {
+                    emitProgress(
+                        onProgress, 100, "up_to_date",
+                        "Sistem sudah berada di versi terbaru ($resolvedVerDisplay).",
+                        done = true, updated = false, newVersion = resolvedVerDisplay
+                    )
+                }
                 return@withLock false
             }
 
@@ -324,7 +457,18 @@ object OtaWebUpdateManager {
                         if (respLastMod.isNotBlank()) putString(KEY_LAST_MODIFIED, respLastMod)
                     }
                     .apply()
+                if (force) {
+                    emitProgress(
+                        onProgress, 100, "up_to_date",
+                        "Aplikasi sudah menggunakan versi bawaan terbaru (v${BuildConfig.VERSION_NAME}).",
+                        done = true, updated = false, newVersion = BuildConfig.VERSION_NAME
+                    )
+                }
                 return@withLock false
+            }
+
+            if (force) {
+                emitProgress(onProgress, 92, "installing", "Memasang sistem & aset aplikasi terbaru...")
             }
 
             val stgDir = stagingDir(appCtx)
@@ -381,6 +525,14 @@ object OtaWebUpdateManager {
                     if (respLastMod.isNotBlank()) putString(KEY_LAST_MODIFIED, respLastMod)
                 }
                 .apply()
+
+            if (force) {
+                emitProgress(
+                    onProgress, 100, "installed",
+                    "Pembaruan $resolvedLabel berhasil dipasang! Memuat ulang aplikasi...",
+                    done = true, updated = true, newVersion = resolvedLabel
+                )
+            }
 
             val notifTag = "ota-installed-${newSha.take(12)}"
             if (SessionPrefs.markEventSeen(appCtx, notifTag)) {

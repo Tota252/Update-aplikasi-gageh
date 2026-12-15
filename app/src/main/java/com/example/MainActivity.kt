@@ -256,6 +256,21 @@ class MainActivity : ComponentActivity() {
                     put("completedSeq", completedGoogleSignInSeq)
                     latestGoogleSignInResultJson?.let { put("resultJson", it) }
                 }.toString()
+            },
+            onOtaProgress = { evt ->
+                val payload = JSONObject().apply {
+                    put("percent", evt.percent)
+                    put("stage", evt.stage)
+                    put("detail", evt.detail)
+                    put("done", evt.done)
+                    put("updated", evt.updated)
+                    put("error", evt.error)
+                    put("newVersion", evt.newVersion)
+                }.toString()
+                evaluateJs(
+                    "if (typeof window.__onOtaDownloadProgress === 'function') { " +
+                        "window.__onOtaDownloadProgress($payload); }"
+                )
             }
         )
 
@@ -364,12 +379,8 @@ class MainActivity : ComponentActivity() {
         val currentTag = lastCapturedNotifTag.ifBlank {
             intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_TAG).orEmpty()
         }
-        val currentPayload = pendingNotifClick?.payloadJson
-            ?: intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_PAYLOAD).orEmpty()
-        val isCallWake = GagehNotificationEngine.isIncomingCallTag(currentTag, currentPayload)
         if (!viewModel.uiState.value.isInVoiceCall &&
-            !isCallWake &&
-            !GagehNotificationEngine.isCallRingingActive()
+            (currentTag.isNotBlank() || !GagehNotificationEngine.isCallRingingActive())
         ) {
             GagehNotificationEngine.stopRinging(this)
         }
@@ -479,11 +490,9 @@ class MainActivity : ComponentActivity() {
         val body = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_BODY).orEmpty()
         val trxId = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_TRX_ID).orEmpty()
         val payloadJson = intent?.getStringExtra(GagehNotificationEngine.EXTRA_NOTIF_PAYLOAD).orEmpty()
-        val isCallNotif = GagehNotificationEngine.isIncomingCallTag(tag, payloadJson)
         lastCapturedNotifTag = tag
-        if (!isCallNotif) {
-            GagehNotificationEngine.stopRinging(this)
-        }
+        // Stop sound once the user taps/opens the notification ("sudah dilihat")
+        GagehNotificationEngine.stopRinging(this)
         pendingNotifClick = PendingNotifClick(tag, title, body, trxId, payloadJson)
         intent?.removeExtra(GagehNotificationEngine.EXTRA_NOTIF_TAG)
         intent?.removeExtra(GagehNotificationEngine.EXTRA_NOTIF_PAYLOAD)

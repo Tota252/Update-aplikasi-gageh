@@ -310,6 +310,7 @@ object GagehNotificationEngine {
 
         val nonDismissibleOrder = isNonDismissibleOrderNotification(cleanTag, type)
         val isCallNotif = isIncomingCallTag(cleanTag, payloadJson, type)
+        val stickyAlert = nonDismissibleOrder || isCallNotif
         val longRing = isLongRingNotification(cleanTag, type)
         val appInBgOrLocked = !SessionPrefs.isAppForeground || isDeviceLockedOrScreenOff(appCtx)
         val channelId = resolveChannelId(cleanTag, urgent, type)
@@ -325,22 +326,22 @@ object GagehNotificationEngine {
             .setContentTitle(title.ifBlank { appCtx.getString(R.string.app_name) })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setOngoing(nonDismissibleOrder)
-            .setAutoCancel(!nonDismissibleOrder)
+            .setOngoing(stickyAlert)
+            .setAutoCancel(!stickyAlert)
             .setOnlyAlertOnce(false)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
             .setContentIntent(pendingIntent)
-            .setPriority(if (longRing || urgent || nonDismissibleOrder) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (longRing || urgent || stickyAlert) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
             .setCategory(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).apply {
-                if (longRing || urgent || nonDismissibleOrder) {
+                if (longRing || urgent || stickyAlert) {
                     setFullScreenIntent(pendingIntent, true)
                 }
             }
 
-        if (longRing && !nonDismissibleOrder) {
+        if (longRing && !stickyAlert) {
             val stopIntent = Intent(appCtx, GagehStopRingingReceiver::class.java)
             val stopPendingIntent = PendingIntent.getBroadcast(
                 appCtx,
@@ -352,15 +353,15 @@ object GagehNotificationEngine {
         }
 
         val notification = builder.build().apply {
-            if (nonDismissibleOrder) {
+            if (stickyAlert) {
                 flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR or Notification.FLAG_INSISTENT
-            } else if (longRing && (appInBgOrLocked || isCallNotif)) {
+            } else if (longRing && appInBgOrLocked) {
                 flags = flags or Notification.FLAG_INSISTENT
             }
         }
 
         return try {
-            if ((longRing || urgent || nonDismissibleOrder) && (appInBgOrLocked || isCallNotif)) {
+            if ((longRing || urgent || stickyAlert) && (appInBgOrLocked || isCallNotif)) {
                 wakeScreenBriefly(appCtx)
             }
             if (nonDismissibleOrder) {
@@ -368,6 +369,7 @@ object GagehNotificationEngine {
             }
             if (isCallNotif) {
                 activeCallNotifTags.add(cleanTag)
+                SessionPrefs.addOngoingCallTag(appCtx, cleanTag)
             }
             NotificationManagerCompat.from(appCtx).notify(notifId, notification)
             noteSystemNotificationPlayed()
@@ -388,7 +390,7 @@ object GagehNotificationEngine {
                     context = appCtx,
                     kind = ringKind,
                     delayMs = if (ringKind == "call") 600L else 1_500L,
-                    maxDurationMs = if (ringKind == "call") 45_000L else 0L,
+                    maxDurationMs = 0L,
                     allowWhenForeground = isCallNotif,
                     trxId = trxId
                 )
@@ -405,6 +407,7 @@ object GagehNotificationEngine {
         if (tag.isBlank()) return
         val appCtx = context.applicationContext
         SessionPrefs.removeOngoingOrderTag(appCtx, tag)
+        SessionPrefs.removeOngoingCallTag(appCtx, tag)
         activeCallNotifTags.remove(tag)
         runCatching {
             NotificationManagerCompat.from(appCtx).cancel(resolveNotificationId(tag))
@@ -415,7 +418,8 @@ object GagehNotificationEngine {
         val appCtx = context.applicationContext
         val cleanTrx = trxId.trim()
         stopRinging(appCtx)
-        val tracked = synchronized(activeCallNotifTags) { activeCallNotifTags.toList() }
+        val tracked = (synchronized(activeCallNotifTags) { activeCallNotifTags.toSet() } +
+            SessionPrefs.getOngoingCallTags(appCtx)).toList()
         for (tag in tracked) {
             if (cleanTrx.isBlank() || tag.contains(cleanTrx, ignoreCase = true)) {
                 cancel(appCtx, tag)
@@ -806,10 +810,10 @@ object GagehNotificationEngine {
         val serviceHealthy = isHot && GagehNotificationService.isHealthy()
         val hasActiveOrder = session.activeOrderId.isNotBlank()
         val delayMs = delayOverrideMs ?: when {
-            serviceHealthy -> 60_000L
-            isHot && hasActiveOrder -> if (hasFcm) 18_000L else 12_000L
-            isHot -> if (hasFcm) 20_000L else 15_000L
-            else -> 60_000L
+            serviceHealthy -> 30_000L
+            isHot && hasActiveOrder -> if (hasFcm) 14_000L else 10_000L
+            isHot -> if (hasFcm) 16_000L else 12_000L
+            else -> 30_000L
         }
         val triggerAtMs = System.currentTimeMillis() + delayMs
 
@@ -844,17 +848,17 @@ object GagehNotificationEngine {
         val hasActiveOrder = session.activeOrderId.isNotBlank()
         val minLatency = when {
             forceImmediate -> 800L
-            serviceHealthy -> 60_000L
-            isHot && hasActiveOrder -> if (hasFcm) 18_000L else 12_000L
-            isHot -> if (hasFcm) 20_000L else 15_000L
-            else -> 60_000L
+            serviceHealthy -> 30_000L
+            isHot && hasActiveOrder -> if (hasFcm) 14_000L else 10_000L
+            isHot -> if (hasFcm) 16_000L else 12_000L
+            else -> 30_000L
         }
         val maxDeadline = when {
             forceImmediate -> 3_000L
-            serviceHealthy -> 90_000L
-            isHot && hasActiveOrder -> if (hasFcm) 24_000L else 16_000L
-            isHot -> if (hasFcm) 28_000L else 20_000L
-            else -> 90_000L
+            serviceHealthy -> 45_000L
+            isHot && hasActiveOrder -> if (hasFcm) 20_000L else 15_000L
+            isHot -> if (hasFcm) 24_000L else 18_000L
+            else -> 45_000L
         }
 
         val scheduled = runCatching {
@@ -1248,9 +1252,9 @@ object GagehNotificationEngine {
                 runCatching { BackgroundFirestorePoller.pollOnce(appCtx) }
                 val hasFcm = FcmTokenManager.getCachedToken(appCtx).isNotBlank()
                 val delayMs = when {
-                    currentSession.activeOrderId.isNotBlank() -> if (hasFcm) 18_000L else 12_000L
-                    currentSession.needsOngoingForegroundNotification -> if (hasFcm) 20_000L else 15_000L
-                    else -> 60_000L
+                    currentSession.activeOrderId.isNotBlank() -> if (hasFcm) 14_000L else 10_000L
+                    currentSession.needsOngoingForegroundNotification -> if (hasFcm) 16_000L else 12_000L
+                    else -> 30_000L
                 }
                 delay(delayMs)
             }
