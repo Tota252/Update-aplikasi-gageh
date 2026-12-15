@@ -10037,38 +10037,21 @@
             const cleanUid = String(uid || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
 
-            if (isFirestoreQuotaCoolingDown()) {
+            try {
                 const rtdbDrv = await rtdbFindAccountByGoogle('drivers', cleanUid, cleanEmail);
-                if (rtdbDrv) return rtdbDrv;
-            }
+                if (rtdbDrv) return { ...rtdbDrv, __fromRtdbServer: true };
+            } catch (_) {}
 
-            let foundDriver = null;
-            let firstErr = null;
-            if (cleanUid) {
-                try {
-                    foundDriver = await queryDriverByFieldSafe('googleUid', cleanUid);
-                } catch (err) {
-                    firstErr = err;
-                }
-            }
-            if (!foundDriver && cleanEmail) {
-                try {
-                    foundDriver = await queryDriverByFieldSafe('email', cleanEmail);
-                } catch (err) {
-                    if (!firstErr) firstErr = err;
-                }
-            }
-            if (!foundDriver) {
-                const rtdbDrv = await rtdbFindAccountByGoogle('drivers', cleanUid, cleanEmail);
-                if (rtdbDrv) return rtdbDrv;
-            }
-            if (!foundDriver && firstErr) {
-                throw firstErr;
-            }
-            if (foundDriver && !foundDriver.__fromOfflineCache) {
-                rtdbMirrorAccountRecord('driver', foundDriver).catch(() => {});
-            }
-            return foundDriver;
+            const cachedDrv = (typeof queryDriverLocalCacheOnly === 'function' && cleanEmail)
+                ? await queryDriverLocalCacheOnly('email', cleanEmail)
+                : null;
+            if (cachedDrv) return cachedDrv;
+            const cachedDrvUid = (typeof queryDriverLocalCacheOnly === 'function' && cleanUid)
+                ? await queryDriverLocalCacheOnly('googleUid', cleanUid)
+                : null;
+            if (cachedDrvUid) return cachedDrvUid;
+
+            return null;
         }
 
         function openSeparateDriverRegisterWindow(googleUser) {
@@ -16935,42 +16918,17 @@
             const cleanUid = String(uid || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
 
-            if (isFirestoreQuotaCoolingDown()) {
+            try {
                 const rtdbMerch = await rtdbFindAccountByGoogle('merchants', cleanUid, cleanEmail);
-                if (rtdbMerch) return rtdbMerch;
-            }
+                if (rtdbMerch) return { ...rtdbMerch, __fromRtdbServer: true };
+            } catch (_) {}
 
-            let firstErr = null;
-            let found = null;
-            if (cleanUid) {
-                try {
-                    found = await queryMerchantByFieldSafe('googleUid', cleanUid);
-                } catch (err) {
-                    firstErr = err;
-                }
-            }
-            if (!found && cleanEmail) {
-                try {
-                    found = await queryMerchantByFieldSafe('email', cleanEmail);
-                } catch (err) {
-                    if (!firstErr) firstErr = err;
-                }
-            }
-            if (!found) {
-                const rtdbMerch = await rtdbFindAccountByGoogle('merchants', cleanUid, cleanEmail);
-                if (rtdbMerch) return rtdbMerch;
-            }
-            if (!found && firstErr) {
-                const cachedByEmail = cleanEmail ? await queryMerchantLocalCacheOnly('email', cleanEmail) : null;
-                if (cachedByEmail) return cachedByEmail;
-                const cachedByUid = cleanUid ? await queryMerchantLocalCacheOnly('googleUid', cleanUid) : null;
-                if (cachedByUid) return cachedByUid;
-                throw firstErr;
-            }
-            if (found && !found.__fromOfflineCache) {
-                rtdbMirrorAccountRecord('merchant', found).catch(() => {});
-            }
-            return found;
+            const cachedByEmail = cleanEmail ? await queryMerchantLocalCacheOnly('email', cleanEmail) : null;
+            if (cachedByEmail) return cachedByEmail;
+            const cachedByUid = cleanUid ? await queryMerchantLocalCacheOnly('googleUid', cleanUid) : null;
+            if (cachedByUid) return cachedByUid;
+
+            return null;
         }
 
         function resetMerchantRegisterForm(googleUser) {
