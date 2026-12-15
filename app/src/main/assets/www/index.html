@@ -9137,6 +9137,15 @@
             } catch (err) {
                 restErr = err;
                 if (isFirestoreQuotaError(err) || isFirestoreQuotaCoolingDown()) {
+                    if (db) {
+                        try {
+                            const cSnap = await getPublicCol('drivers').where(fieldPath, '==', value).get({ source: 'cache' });
+                            const cDocs = [];
+                            cSnap.forEach((docSnap) => cDocs.push({ ...docSnap.data(), id: docSnap.data()?.id || docSnap.id }));
+                            const cPicked = pickActiveDriverFromList(cDocs);
+                            if (cPicked) return { ...cPicked, __fromOfflineCache: true };
+                        } catch (_) {}
+                    }
                     throw createFirestoreQuotaError();
                 }
             }
@@ -9151,6 +9160,13 @@
                     snap.forEach((docSnap) => docs.push(docSnap.data()));
                     return pickActiveDriverFromList(docs);
                 } catch (sdkErr) {
+                    try {
+                        const cSnap = await getPublicCol('drivers').where(fieldPath, '==', value).get({ source: 'cache' });
+                        const cDocs = [];
+                        cSnap.forEach((docSnap) => cDocs.push({ ...docSnap.data(), id: docSnap.data()?.id || docSnap.id }));
+                        const cPicked = pickActiveDriverFromList(cDocs);
+                        if (cPicked) return { ...cPicked, __fromOfflineCache: true };
+                    } catch (_) {}
                     throw new Error(sdkErr?.message || restErr?.message || 'Gagal menghubungi server database.');
                 }
             }
@@ -15674,13 +15690,110 @@
             if (rBtn) rBtn.className = tab === 'register' ? 'py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow' : 'py-2 text-xs font-bold rounded-lg text-slate-500';
         };
 
+        const MERCH_PROFILE_CACHE_KEY = 'gageh_merch_profile_cache_v1';
+
+        function isMatchableMerchantDoc(d) {
+            return Boolean(d && (isAccountSuspendedData(d) || (!d.deletedByAdmin && d.status !== 'deleted')));
+        }
+
+        function saveLocalMerchantProfileCache(merchDoc) {
+            if (!merchDoc) return;
+            const id = String(merchDoc.id || merchDoc.docId || '').trim();
+            if (!id) return;
+            try {
+                const raw = localStorage.getItem(MERCH_PROFILE_CACHE_KEY);
+                const map = raw ? JSON.parse(raw) : {};
+                const cleanCopy = {
+                    id,
+                    role: 'merchant',
+                    merchantName: merchDoc.merchantName || merchDoc.storeName || merchDoc.name || 'Merchant',
+                    storeName: merchDoc.storeName || merchDoc.merchantName || merchDoc.name || 'Merchant',
+                    ownerName: merchDoc.ownerName || '',
+                    name: merchDoc.merchantName || merchDoc.storeName || merchDoc.name || 'Merchant',
+                    wa: merchDoc.wa || '',
+                    googleUid: String(merchDoc.googleUid || '').trim(),
+                    email: String(merchDoc.email || '').trim().toLowerCase(),
+                    landmark: merchDoc.landmark || '',
+                    bankName: merchDoc.bankName || '',
+                    bankAccountNumber: merchDoc.bankAccountNumber || '',
+                    bankAccountHolder: merchDoc.bankAccountHolder || '',
+                    balance: Number(merchDoc.balance || 0),
+                    isOnline: Boolean(merchDoc.isOnline),
+                    isOnlineUpdatedAt: Number(merchDoc.isOnlineUpdatedAt || 0),
+                    activationStatus: merchDoc.activationStatus || (merchDoc.isActivated ? 'approved' : 'pending'),
+                    isActivated: Boolean(merchDoc.isActivated || merchDoc.activationStatus === 'approved'),
+                    isSuspended: Boolean(merchDoc.isSuspended),
+                    suspendedReason: merchDoc.suspendedReason || '',
+                    suspendedAt: merchDoc.suspendedAt || null,
+                    server: merchDoc.server ? String(merchDoc.server).trim() : DEFAULT_ACCOUNT_SERVER,
+                    lat: merchDoc.lat ?? null,
+                    lng: merchDoc.lng ?? null,
+                    createdAt: Number(merchDoc.createdAt || 0),
+                    updatedAt: Number(merchDoc.updatedAt || Date.now()),
+                    cachedAt: Date.now()
+                };
+                map[id] = cleanCopy;
+                localStorage.setItem(MERCH_PROFILE_CACHE_KEY, JSON.stringify(map));
+            } catch (_) {}
+        }
+
+        function findLocalCachedMerchantProfile(fieldPath, value) {
+            const target = String(value || '').trim();
+            if (!target) return null;
+            try {
+                const raw = localStorage.getItem(MERCH_PROFILE_CACHE_KEY);
+                if (!raw) return null;
+                const map = JSON.parse(raw);
+                if (!map || typeof map !== 'object') return null;
+                const targetLower = target.toLowerCase();
+                const items = Object.values(map);
+                for (const item of items) {
+                    if (!isMatchableMerchantDoc(item)) continue;
+                    if (fieldPath === 'googleUid' && String(item.googleUid || '').trim() === target) {
+                        return { ...item, __fromOfflineCache: true };
+                    }
+                    if (fieldPath === 'email' && String(item.email || '').trim().toLowerCase() === targetLower) {
+                        return { ...item, __fromOfflineCache: true };
+                    }
+                    if (fieldPath === 'id' && String(item.id || '').trim() === target) {
+                        return { ...item, __fromOfflineCache: true };
+                    }
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        async function queryMerchantLocalCacheOnly(fieldPath, value) {
+            if (!value) return null;
+            if (db) {
+                try {
+                    const snap = await getPublicCol('merchants').where(fieldPath, '==', value).get({ source: 'cache' });
+                    let picked = null;
+                    snap.forEach((docSnap) => {
+                        const d = docSnap.data();
+                        if (isMatchableMerchantDoc(d)) {
+                            picked = { ...d, id: d.id || docSnap.id, __fromOfflineCache: true };
+                        }
+                    });
+                    if (picked) return picked;
+                } catch (_) {}
+            }
+            return findLocalCachedMerchantProfile(fieldPath, value);
+        }
+
         async function queryMerchantByFieldSafe(fieldPath, value) {
             if (!value) return null;
+            let restErr = null;
             try {
                 const arr = await runFirestoreQueryViaRest('merchants', fieldPath, 'EQUAL', { stringValue: String(value) }, 5, 5000);
-                return (arr || []).find((d) => d && !d.deletedByAdmin && d.status !== 'deleted') || null;
-            } catch (restErr) {
-                if (isFirestoreQuotaError(restErr) || isFirestoreQuotaCoolingDown()) {
+                const matched = (arr || []).find((d) => isMatchableMerchantDoc(d)) || null;
+                if (matched) return matched;
+                return null;
+            } catch (err) {
+                restErr = err;
+                if (isFirestoreQuotaError(err) || isFirestoreQuotaCoolingDown()) {
+                    const cached = await queryMerchantLocalCacheOnly(fieldPath, value);
+                    if (cached) return cached;
                     throw createFirestoreQuotaError();
                 }
             }
@@ -15694,20 +15807,50 @@
                     let picked = null;
                     snap.forEach((docSnap) => {
                         const d = docSnap.data();
-                        if (d && !d.deletedByAdmin && d.status !== 'deleted') picked = { ...d, id: d.id || docSnap.id };
+                        if (isMatchableMerchantDoc(d)) picked = { ...d, id: d.id || docSnap.id };
                     });
-                    if (picked) return picked;
-                } catch (_) {}
+                    return picked;
+                } catch (sdkErr) {
+                    if (isFirestoreQuotaError(sdkErr)) {
+                        markFirestoreQuotaExceeded(60000);
+                    }
+                    const cached = await queryMerchantLocalCacheOnly(fieldPath, value);
+                    if (cached) return cached;
+                    throw new Error(sdkErr?.message || restErr?.message || 'Gagal menghubungi server database.');
+                }
             }
-            return null;
+            const cached = await queryMerchantLocalCacheOnly(fieldPath, value);
+            if (cached) return cached;
+            throw new Error(restErr?.message || 'Gagal menghubungi server database.');
         }
 
         async function findMerchantByGoogleAccount(uid, email, gRes = null) {
             await syncWebFirebaseAuthWithGoogle(gRes);
             const cleanUid = String(uid || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
-            let found = cleanUid ? await queryMerchantByFieldSafe('googleUid', cleanUid) : null;
-            if (!found && cleanEmail) found = await queryMerchantByFieldSafe('email', cleanEmail);
+            let firstErr = null;
+            let found = null;
+            if (cleanUid) {
+                try {
+                    found = await queryMerchantByFieldSafe('googleUid', cleanUid);
+                } catch (err) {
+                    firstErr = err;
+                }
+            }
+            if (!found && cleanEmail) {
+                try {
+                    found = await queryMerchantByFieldSafe('email', cleanEmail);
+                } catch (err) {
+                    if (!firstErr) firstErr = err;
+                }
+            }
+            if (!found && firstErr) {
+                const cachedByEmail = cleanEmail ? await queryMerchantLocalCacheOnly('email', cleanEmail) : null;
+                if (cachedByEmail) return cachedByEmail;
+                const cachedByUid = cleanUid ? await queryMerchantLocalCacheOnly('googleUid', cleanUid) : null;
+                if (cachedByUid) return cachedByUid;
+                throw firstErr;
+            }
             return found;
         }
 
@@ -15738,58 +15881,133 @@
         }
 
         window.startMerchantRegistrationWithGoogle = async (btnEl = null) => {
-            setMerchantAuthNotice('');
+            setMerchantAuthNotice('Membuka daftar Akun Google di perangkat Anda...', 'info');
             await window.withFirebaseButtonLoading(btnEl, async () => {
-                const gRes = await requestGoogleAccountSignIn();
-                if (!gRes || !gRes.ok) {
-                    if (gRes?.cancelled) return setMerchantAuthNotice(formatGoogleCancelledNotice(gRes, 'Daftar Menggunakan Akun Google'), 'warn');
-                    return showDialog('Gagal Memilih Akun Google', gRes?.error || 'Tidak dapat memverifikasi akun Google.', 'error');
+                try {
+                    const gRes = await requestGoogleAccountSignIn();
+                    if (!gRes) {
+                        setMerchantAuthNotice('Tidak ada respons dari pemilih Akun Google.', 'error');
+                        return showDialog('Gagal Memilih Akun Google', 'Tidak ada respons dari pemilih Akun Google.', 'error');
+                    }
+                    if (gRes.cancelled) {
+                        return setMerchantAuthNotice(formatGoogleCancelledNotice(gRes, 'Daftar Menggunakan Akun Google'), 'warn');
+                    }
+                    if (!gRes.ok) {
+                        setMerchantAuthNotice(gRes.error || 'Tidak dapat memverifikasi akun Google.', 'error');
+                        return showDialog('Gagal Memilih Akun Google', gRes?.error || 'Tidak dapat memverifikasi akun Google.', 'error');
+                    }
+                    setMerchantAuthNotice(`Akun ${gRes.email} dipilih. Memeriksa data gerai di server...`, 'info');
+                    const existing = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
+                    if (existing) {
+                        setMerchantAuthNotice('');
+                        await completeMerchantLoginSession(existing, gRes);
+                        return;
+                    }
+                    setMerchantAuthNotice('');
+                    resetMerchantRegisterForm(gRes);
+                    closeModal('modal-merchant-auth');
+                    openModal('modal-merchant-register-form');
+                } catch (err) {
+                    const errMsg = err?.message || 'Periksa koneksi internet Anda.';
+                    const isQuota = isFirestoreQuotaError(err);
+                    setMerchantAuthNotice(
+                        isQuota
+                            ? 'Server Firebase sedang mencapai batas kuota baca harian (HTTP 429). Coba lagi beberapa saat lagi.'
+                            : `Gagal memeriksa akun: ${errMsg}`,
+                        'error'
+                    );
+                    showDialog(
+                        isQuota ? 'Kuota Server Firebase Penuh' : 'Gagal Memeriksa Akun',
+                        isQuota
+                            ? 'Server Firebase sedang mencapai batas kuota baca harian (HTTP 429), sehingga pendaftaran tidak dapat memverifikasi akun di server saat ini.'
+                            : `Terjadi kendala server: ${errMsg}`,
+                        'error'
+                    );
                 }
-                const existing = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
-                if (existing) {
-                    return showDialog('Akun Sudah Terdaftar', `Akun Google ${gRes.email} sudah terdaftar sebagai Merchant (${existing.merchantName || existing.id}). Silakan login di tab Masuk.`, 'info');
-                }
-                resetMerchantRegisterForm(gRes);
-                closeModal('modal-merchant-auth');
-                openModal('modal-merchant-register-form');
             }, { fallbackId: 'btn-start-merchant-google-register', loadingText: 'Menghubungkan Google...' });
         };
 
         window.connectGoogleForMerchantRegister = async (btnEl = null) => {
             await window.withFirebaseButtonLoading(btnEl, async () => {
-                const gRes = await requestGoogleAccountSignIn();
-                if (!gRes || !gRes.ok) return;
-                const existing = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
-                if (existing) {
-                    return showDialog('Akun Sudah Terdaftar', `Email ${gRes.email} sudah digunakan merchant lain.`, 'error');
+                try {
+                    const gRes = await requestGoogleAccountSignIn();
+                    if (!gRes) {
+                        return showDialog('Gagal Memilih Akun Google', 'Tidak ada respons dari pemilih Akun Google.', 'error');
+                    }
+                    if (gRes.cancelled) return;
+                    if (!gRes.ok) {
+                        return showDialog('Gagal Memilih Akun Google', gRes.error || 'Tidak dapat memilih Akun Google.', 'error');
+                    }
+                    const existing = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
+                    if (existing) {
+                        await completeMerchantLoginSession(existing, gRes);
+                        return;
+                    }
+                    pendingMerchantGoogleAuth = {
+                        uid: String(gRes.uid || '').trim(),
+                        email: String(gRes.email || '').trim().toLowerCase(),
+                        displayName: String(gRes.displayName || '').trim(),
+                        photoUrl: String(gRes.photoUrl || '').trim()
+                    };
+                    const emailEl = document.getElementById('reg-merch-google-email');
+                    if (emailEl) emailEl.innerText = pendingMerchantGoogleAuth.email;
+                } catch (err) {
+                    const isQuota = isFirestoreQuotaError(err);
+                    showDialog(
+                        isQuota ? 'Kuota Server Firebase Penuh' : 'Gagal Memeriksa Akun',
+                        isQuota
+                            ? 'Server Firebase sedang mencapai batas kuota baca harian (HTTP 429). Silakan coba beberapa saat lagi.'
+                            : `Terjadi kendala server: ${err?.message || 'Periksa koneksi internet Anda.'}`,
+                        'error'
+                    );
                 }
-                pendingMerchantGoogleAuth = {
-                    uid: String(gRes.uid || '').trim(),
-                    email: String(gRes.email || '').trim().toLowerCase(),
-                    displayName: String(gRes.displayName || '').trim(),
-                    photoUrl: String(gRes.photoUrl || '').trim()
-                };
-                const emailEl = document.getElementById('reg-merch-google-email');
-                if (emailEl) emailEl.innerText = pendingMerchantGoogleAuth.email;
             }, { loadingText: 'Memilih...' });
         };
 
         window.loginMerchantWithGoogle = async (btnEl = null) => {
-            setMerchantAuthNotice('');
+            setMerchantAuthNotice('Membuka daftar Akun Google di perangkat Anda...', 'info');
             await window.withFirebaseButtonLoading(btnEl, async () => {
-                const gRes = await requestGoogleAccountSignIn();
-                if (!gRes || !gRes.ok) {
-                    if (gRes?.cancelled) return setMerchantAuthNotice(formatGoogleCancelledNotice(gRes, 'Masuk dengan Akun Google'), 'warn');
-                    return showDialog('Gagal Login Google', gRes?.error || 'Tidak dapat masuk dengan Google.', 'error');
+                try {
+                    const gRes = await requestGoogleAccountSignIn();
+                    if (!gRes) {
+                        setMerchantAuthNotice('Tidak ada respons dari pemilih Akun Google.', 'error');
+                        return showDialog('Gagal Login Google', 'Tidak ada respons dari pemilih Akun Google.', 'error');
+                    }
+                    if (gRes.cancelled) {
+                        return setMerchantAuthNotice(formatGoogleCancelledNotice(gRes, 'Masuk dengan Akun Google'), 'warn');
+                    }
+                    if (!gRes.ok) {
+                        setMerchantAuthNotice(gRes.error || 'Tidak dapat masuk dengan Google.', 'error');
+                        return showDialog('Gagal Login Google', gRes?.error || 'Tidak dapat masuk dengan Google.', 'error');
+                    }
+                    setMerchantAuthNotice(`Akun ${gRes.email} dipilih. Memeriksa data gerai di server...`, 'info');
+                    const found = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
+                    if (!found) {
+                        setMerchantAuthNotice('');
+                        resetMerchantRegisterForm(gRes);
+                        closeModal('modal-merchant-auth');
+                        openModal('modal-merchant-register-form');
+                        return showDialog('Merchant Belum Terdaftar', `Akun ${gRes.email} belum terdaftar. Silakan lengkapi formulir pendaftaran Mitra Merchant.`, 'info');
+                    }
+                    setMerchantAuthNotice('');
+                    await completeMerchantLoginSession(found, gRes);
+                } catch (err) {
+                    const errMsg = err?.message || 'Periksa koneksi internet Anda.';
+                    const isQuota = isFirestoreQuotaError(err);
+                    setMerchantAuthNotice(
+                        isQuota
+                            ? 'Server Firebase sedang mencapai batas kuota baca harian (HTTP 429). Coba lagi setelah kuota pulih.'
+                            : `Gagal memeriksa akun merchant: ${errMsg}`,
+                        'error'
+                    );
+                    showDialog(
+                        isQuota ? 'Kuota Server Firebase Penuh' : 'Gagal Login Merchant',
+                        isQuota
+                            ? 'Server Firebase sedang mencapai batas kuota baca harian (HTTP 429), sehingga data merchant dari server belum dapat diambil. Silakan coba lagi setelah reset kuota atau setelah upgrade paket Firebase.'
+                            : `Terjadi kendala saat masuk ke dashboard Merchant: ${errMsg}`,
+                        'error'
+                    );
                 }
-                const found = await findMerchantByGoogleAccount(gRes.uid, gRes.email, gRes);
-                if (!found) {
-                    resetMerchantRegisterForm(gRes);
-                    closeModal('modal-merchant-auth');
-                    openModal('modal-merchant-register-form');
-                    return showDialog('Merchant Belum Terdaftar', `Akun ${gRes.email} belum terdaftar. Silakan lengkapi formulir pendaftaran Mitra Merchant.`, 'info');
-                }
-                await completeMerchantLoginSession(found, gRes);
             }, { fallbackId: 'btn-login-merchant-google', loadingText: 'Masuk dengan Google...' });
         };
 
@@ -16063,31 +16281,37 @@
 
         async function completeMerchantLoginSession(merchDoc, googleUser = null) {
             isLoggingOut = false;
+            const resolvedId = String(merchDoc?.id || merchDoc?.docId || '').trim();
+            const isFromOfflineCache = Boolean(merchDoc?.__fromOfflineCache);
+            const cleanMerchDoc = { ...(merchDoc || {}) };
+            delete cleanMerchDoc.__fromOfflineCache;
             const merged = {
-                ...merchDoc,
-                id: merchDoc.id,
-                name: merchDoc.merchantName || merchDoc.name || 'Merchant',
-                server: merchDoc.server ? String(merchDoc.server).trim() : DEFAULT_ACCOUNT_SERVER,
-                ...(googleUser?.uid && !merchDoc.googleUid ? { googleUid: googleUser.uid } : {}),
-                ...(googleUser?.email && !merchDoc.email ? { email: googleUser.email } : {})
+                ...cleanMerchDoc,
+                id: resolvedId,
+                name: cleanMerchDoc.merchantName || cleanMerchDoc.storeName || cleanMerchDoc.name || 'Merchant',
+                server: cleanMerchDoc.server ? String(cleanMerchDoc.server).trim() : DEFAULT_ACCOUNT_SERVER,
+                ...(googleUser?.uid && !cleanMerchDoc.googleUid ? { googleUid: String(googleUser.uid).trim() } : {}),
+                ...(googleUser?.email && !cleanMerchDoc.email ? { email: String(googleUser.email).trim().toLowerCase() } : {})
             };
-            const serverTs = Math.max(
-                Number(merged.isOnlineUpdatedAt || 0),
-                Number(merged.updatedAt || 0),
-                Date.now()
-            );
+            const resolvedOnline = resolveMerchantOnlineState(merged, merged.id, { isLiveServer: !isFromOfflineCache });
+            merged.isOnline = resolvedOnline.isOnline;
+            merged.isOnlineUpdatedAt = resolvedOnline.updatedAt;
             setLocalMerchantApprovalState(merged.id, merged.activationStatus === 'approved' || merged.isActivated === true);
-            setLocalMerchantOnlinePref(merged.id, Boolean(merged.isOnline), serverTs, true);
-            merged.isOnlineUpdatedAt = serverTs;
+            saveLocalMerchantProfileCache(merged);
             appState.role = 'merchant';
             appState.userData = merged;
             appState.location.server = merged.server;
             saveSessionState();
             closeModal('modal-merchant-auth');
             closeModal('modal-merchant-register-form');
-            enterMerchantDashboard(false, false);
+            enterMerchantDashboard(false, isFromOfflineCache);
             if (merged.id) {
-                writeMerchantDocSafe(merged.id, { lastSeen: Date.now(), ...(getNativeFcmToken() ? { fcmToken: getNativeFcmToken() } : {}) }, true).catch(() => {});
+                writeMerchantDocSafe(merged.id, {
+                    ...(googleUser?.uid && !cleanMerchDoc.googleUid ? { googleUid: merged.googleUid } : {}),
+                    ...(googleUser?.email && !cleanMerchDoc.email ? { email: merged.email } : {}),
+                    lastSeen: Date.now(),
+                    ...(getNativeFcmToken() ? { fcmToken: getNativeFcmToken() } : {})
+                }, true).catch(() => {});
             }
         }
 
@@ -16114,10 +16338,14 @@
 
         function updateMerchantUI(data) {
             if (!data) return;
-            document.getElementById('merch-display-name').innerText = data.merchantName || data.name || 'Merchant';
-            document.getElementById('merch-display-owner').innerText = data.ownerName || 'Pemilik';
-            document.getElementById('merch-display-id').innerText = `ID: ${data.id || '-'}`;
-            document.getElementById('merch-balance').innerText = `Rp ${formatRupiah(data.balance || 0)}`;
+            const nameEl = document.getElementById('merch-display-name');
+            const ownerEl = document.getElementById('merch-display-owner');
+            const idEl = document.getElementById('merch-display-id');
+            const balEl = document.getElementById('merch-balance');
+            if (nameEl) nameEl.innerText = data.merchantName || data.storeName || data.name || 'Merchant';
+            if (ownerEl) ownerEl.innerText = data.ownerName || 'Pemilik';
+            if (idEl) idEl.innerText = `ID: ${data.id || '-'}`;
+            if (balEl) balEl.innerText = `Rp ${formatRupiah(data.balance || 0)}`;
             const avatarWrap = document.getElementById('merch-header-avatar-wrap');
             if (avatarWrap) {
                 const avatar = isSafeImageSrc(data.ownerPhoto) ? data.ownerPhoto : (isSafeImageSrc(data.frontPhoto) ? data.frontPhoto : '');
@@ -16213,11 +16441,14 @@
                         ...appState.userData,
                         ...fresh,
                         id: merchId,
-                        name: fresh.merchantName || fresh.name || 'Merchant',
+                        name: fresh.merchantName || fresh.storeName || fresh.name || 'Merchant',
                         isOnline: resolvedOnline.isOnline,
                         isOnlineUpdatedAt: resolvedOnline.updatedAt,
                         ...(keepCachedApproval ? { activationStatus: 'approved', isActivated: true } : {})
                     };
+                    if (!snapFromCache) {
+                        saveLocalMerchantProfileCache(appState.userData);
+                    }
                     if (!snapFromCache && resolvedOnline.needsRemoteFlush) {
                         flushUnsyncedMerchantOnlinePref(merchId, resolvedOnline.isOnline, resolvedOnline.updatedAt);
                     }

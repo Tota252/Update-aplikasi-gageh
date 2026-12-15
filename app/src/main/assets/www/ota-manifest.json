@@ -1,11 +1,11 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Hemat Kuota Firestore & Mode Anti-429",
-  "message": "Menghapus pembacaan ganda Firestore, menambah pemutus sirkuit HTTP 429 otomatis agar aplikasi tidak macet saat kuota penuh, serta mempercepat sinkronisasi di jaringan internet lemah."
+  "title": "Perbaikan Login Mitra Merchant & Cache Offline",
+  "message": "Memperbaiki login Google Mitra Merchant agar menampilkan pesan error jelas (tidak macet diam-diam), menjaga status login di cache lokal saat kuota server penuh (HTTP 429) atau sinyal lemah, serta mencegah akun lama dianggap belum terdaftar."
 }
