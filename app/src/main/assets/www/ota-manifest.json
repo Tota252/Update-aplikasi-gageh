@@ -1,11 +1,11 @@
 {
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Gageh Surian v2.1 • RTDB Saldo & Optimasi Anti-Kuota Firestore",
-  "message": "Pembaruan arsitektur saldo Merchant & Driver via RTDB atomik (tahan saat kuota Firestore exceeded), pembagian peran baca RTDB & tulis Firestore, kompresi gambar klien via HTML5 Canvas dengan cache lokal, serta optimasi hemat kuota."
+  "title": "Gageh Surian v2.1.1 • Pemantauan Versi Akun & Stabilitas Panel",
+  "message": "Penambahan fitur pemantauan versi aplikasi yang digunakan oleh seluruh akun di jendela rincian Admin Kontrol, penyempurnaan penanganan CORS/local file, serta kestabilan transaksi RTDB."
 }
