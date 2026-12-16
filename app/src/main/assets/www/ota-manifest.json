@@ -1,11 +1,11 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "minNativeVersionCode": 1,
   "htmlUrl": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/index.html",
   "assets": {
     "food_icon.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/food_icon.png",
     "qris_payment.png": "https://raw.githubusercontent.com/Tota252/Update-aplikasi-gageh/main/app/src/main/assets/www/qris_payment.png"
   },
-  "title": "Gageh Surian v2.0 • RTDB Instan, Panggilan Suara & Notifikasi Maksimal",
-  "message": "Peningkatan pembacaan data instan via Firebase RTDB, notifikasi orderan/telepon suara masuk anti-geser saat aplikasi ditutup penuh, panggilan suara Penumpang-Driver-Merchant termasuk orderan aktif ulang admin, panel progress update sistem, serta penghentian layanan APK v1.x."
+  "title": "Gageh Surian v2.1 • RTDB Saldo & Optimasi Anti-Kuota Firestore",
+  "message": "Pembaruan arsitektur saldo Merchant & Driver via RTDB atomik (tahan saat kuota Firestore exceeded), pembagian peran baca RTDB & tulis Firestore, kompresi gambar klien via HTML5 Canvas dengan cache lokal, serta optimasi hemat kuota."
 }
